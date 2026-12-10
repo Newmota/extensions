@@ -22,6 +22,15 @@ The main file starts with the manifest and the required features:
 - An extension with one file can be installed as `/ext/<id>.be`. One with more files is packed
   into `/ext/<id>.next` with `tools/newmota/ext_pack.py` from the Newmota repository.
 
+## Download
+
+Every push to `main` checks and packs all extensions and publishes them, with an `index.json`
+(id, version, file, required features, size, sha256), as the release
+[`latest`](https://github.com/Newmota/extensions/releases/tag/latest):
+`https://github.com/Newmota/extensions/releases/download/latest/<file>`.
+
+To build locally: `python3 tools/build.py <Newmota checkout>`, output in `dist/`.
+
 ## Install
 
 Upload `<id>.be` or `<id>.next` to `/ext/` with the file browser, then run `ExtStart <id>` or

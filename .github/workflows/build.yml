@@ -1,0 +1,43 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The Newmota commit whose packer and feature list are used.
+  NEWMOTA_REF: 5c7e4e0a998bd25f2825b8cbb11e189934c5002d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: Newmota/Newmota
+          ref: ${{ env.NEWMOTA_REF }}
+          path: newmota
+          sparse-checkout: |
+            tools/newmota
+            src/third_party/tamp
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 tools/build.py newmota
+      - uses: actions/upload-artifact@v5
+        with:
+          name: extensions
+          path: dist/
+      - name: Publish the release "latest"
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/* --title "Latest extensions" \
+            --notes "Built from ${GITHUB_SHA::7}. index.json lists every extension with its sha256."
