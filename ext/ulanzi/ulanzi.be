@@ -27,8 +27,21 @@ class Ulanzi
     var matrix_width = 32
     var matrix_height = 8
     var controller = lib["matrix"]
-    self.matrixController = controller(matrix_width, matrix_height, self.fonts, settings.find("pin", 32))
-    self.offscreenController = controller(matrix_width, matrix_height, self.fonts, nil)
+    # The matrix is the WS2812 Light's strip, or a pin of its own from the settings.
+    import gpio
+    var lp = gpio.pin(gpio.WS2812)
+    var pin = settings.find("pin", lp >= 0 ? lp : 32)
+    var order = "GRB", rev = false
+    if pin == lp
+      var p = newmota.cmd("Pixels")
+      if p["Pixels"] != matrix_width * matrix_height
+        raise "value_error", "ulanzi: the WS2812 Light needs Pixels 256"
+      end
+      rev = p["PixelsReverse"] != 0
+      order = ["GRB", "GRB", "RGB", "RBG", "BRG", "BGR", "GBR"][newmota.cmd("PixelType")["PixelType"] & 7]
+    end
+    self.matrixController = controller(matrix_width, matrix_height, self.fonts, pin, order, rev)
+    self.offscreenController = controller(matrix_width, matrix_height, self.fonts, nil, nil, nil)
 
     self.brightness = 40
     self.color = self.getColor()

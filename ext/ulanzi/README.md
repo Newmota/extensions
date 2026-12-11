@@ -27,8 +27,20 @@ The brightness follows the light sensor. The weather is the current temperature 
 ## Hardware
 
 The ULP coprocessor samples the light sensor (GPIO35), the battery (GPIO34) and the buttons every
-50 ms. In the template, leave GPIO14, 26, 27, 32, 34 and 35 unassigned (`None`): the matrix on
-GPIO32 is driven by the extension, the other pins by the ULP.
+50 ms.
+
+The template is Tasmota's:
+
+```text
+Module 0
+Template {"NAME":"Ulanzi TC001","GPIO":[0,0,0,0,0,0,0,0,0,0,34,480,0,0,0,0,0,640,608,0,0,0,32,33,0,0,0,0,1376,0,4705,4768,0,0,0,0],"FLAG":0,"BASE":1}
+Pixels 256
+```
+
+The matrix is drawn on the strip of the `WS2812` Light, which needs `Pixels 256`; its order and
+reverse come from `PixelType` and `PixelsReverse`. The Light draws its own frames over the
+clock when it changes, so keep it off or at `Scheme 14`. Without a `WS2812` pin in the template
+the extension drives GPIO32 itself.
 
 ## Settings
 
@@ -36,7 +48,7 @@ GPIO32 is driven by the extension, the other pins by the ULP.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `pin` | `32` | GPIO of the matrix |
+| `pin` | the `WS2812` pin, else `32` | GPIO of the matrix |
 | `alert_topic` | none | MQTT topic; each message scrolls its text on the alert screen |
 
 ```json

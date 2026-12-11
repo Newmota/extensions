@@ -10,12 +10,12 @@ class MatrixController
   var row_size, col_size
   var dirty
 
-  def init(w, h, fonts, pin)
+  def init(w, h, fonts, pin, order, rev)
     self.col_size = w
     self.row_size = h
     self.fonts = fonts
     if pin != nil
-      self.strip = led_strip(pin, w * h)
+      self.strip = led_strip(pin, w * h, order, rev)
       self.matrix = pixmat(self.strip.buffer(), w, h, 3, true) # serpentine
     else
       self.matrix = pixmat(w, h, 3, true)
