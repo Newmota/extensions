@@ -203,6 +203,8 @@ columns, try the following commands in order.
 
 ```text
 Pixels 256,0,8,1
+ExtStop wled
+ExtStart wled
 Wled info
 Fx Matrix
 Fx Fire 2012
@@ -214,8 +216,8 @@ The `Pixels` reply supplies the total LED count (`Pixels`) and column height
 1 through the LED count. If the last column is short, the missing cells have no output.
 The first column runs from top to bottom. `PixelsAlternate` reverses each odd column,
 including a short one. The strip driver applies `PixelsReverse` to the whole strip.
-Count changes take effect on the next frame. The extension checks for height and
-alternation changes once a second. A layout change restarts the running effect.
+The extension reads `Pixels` once, when it starts. After a layout change, run `ExtStop wled`
+and `ExtStart wled` or restart; until then a changed count leaves the strip untouched.
 
 The following [WLED segment options](https://kno.wled.ge/interfaces/json-api/) change how
 the effect draws without changing the wiring.

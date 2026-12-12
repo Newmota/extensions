@@ -114,22 +114,6 @@ class Wled
     self.alternate = alt
   end
 
-  # A change in wiring alone does not resize the mapped strip bytes.
-  def every_second() self.sync_geometry() end
-
-  def sync_geometry()
-    if !self.light_pin return end
-    if size(self.sbuf) != self.count * self.bpp
-      self.open_strip({})
-      self.reset()
-      return
-    end
-    var p = newmota.cmd("Pixels")
-    var h = self.height, alt = self.alternate
-    self.geometry(p.find("PixelsHeight", 1), p.find("PixelsAlternate", 0) != 0)
-    if self.height != h || self.alternate != alt self.reset() end
-  end
-
   def scheme14()
     if newmota.cmd("Scheme")["Scheme"] != 14 newmota.cmd("Scheme 14") end
   end
@@ -145,7 +129,8 @@ class Wled
     if self.light_pin
       lit = self.on && light.get(0, "power")
       b = light.get(0, "bri")
-      if size(self.sbuf) != self.count * self.bpp self.sync_geometry() end
+      # Pixels changed the strip after load: the user reloads the extension to apply it.
+      if size(self.sbuf) != self.count * self.bpp return end
     end
     var s = self.strip
     if !lit
@@ -582,7 +567,6 @@ class Wled
     import json
     import string
     if p == "info"
-      self.sync_geometry()
       var leds = {"count": self.count, "rgbw": self.bpp == 4, "maxseg": 1}
       if self.height > 1 leds["matrix"] = {"w": self.width, "h": self.height} end
       newmota.resp_cmnd(json.dump({"leds": leds}))

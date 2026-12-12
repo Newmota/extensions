@@ -92,8 +92,8 @@ for i: 0 .. size(catalog) - 1
   assert(catalog[str(EFFECTS[i * 2])] == EFFECTS[i * 2 + 1])
 end
 assert(e.find_fx("pAcIfIcA")[0] == 101)
-Host.pixels["PixelsAlternate"] = 0
-e.every_second()
+e.geometry(3, false)
+e.reset()
 check(e, [1,5,9,2,6,10,3,7,11,4,8,12])
 e.apply({"seg": [{"rev": true, "rY": true}]})
 check(e, [12,8,4,11,7,3,10,6,2,9,5,1])
@@ -128,16 +128,18 @@ while e.frame.get(x, 0) != 0xFF0000 && x < e.width x += 1 end
 assert(x < e.width)
 tick(e)
 assert(e.frame.get(x, 1) == 0xFF0000 && e.frame.get(x, 0) == 0x00FF00)
+# Pixels is read once at load; a later change is left alone until the extension reloads.
 Host.pixels["PixelsHeight"] = 4
 e.cmd_wled("info", nil)
-assert(Host.reply["leds"]["matrix"]["h"] == 4)
-assert(e.frame.width() == 3 && e.frame.height() == 4 && e.call == 0)
+assert(Host.reply["leds"]["matrix"]["h"] == 3)
 Host.pixels["Pixels"] = 11
-Host.pixels["PixelsHeight"] = 3
-Host.pixels["PixelsAlternate"] = 1
+var shown = e.strip.shown
 e.sbuf.resize(33)
 tick(e)
-assert(e.strip.shown == 1 && e.count == 11)
+assert(e.strip.shown == shown && e.count == 12)
+Host.pixels["PixelsHeight"] = 3
+e = Engine({})
+assert(e.count == 11)
 check(e, [1,5,9,10,6,2,3,7,11,8,4])
 
 Persistent.wled = nil
