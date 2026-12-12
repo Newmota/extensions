@@ -1,27 +1,24 @@
-#@ extension:{"id":"wled","version":1,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":4,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.
 
 class Wled
   static var PKG = "/ext/wled.next/"
-  # Full-saturation hue wheel as a gradient; RGB is piecewise linear between these six hues.
-  # The ported effects: WLED ID and name. Each is the package member fx<ID>.be, compiled when it
-  # is selected, so only the running effect takes RAM.
-  static var EFFECTS = [
-    [0, "Solid"], [1, "Blink"], [2, "Breathe"], [3, "Wipe"], [8, "Colorloop"], [9, "Rainbow"],
-    [12, "Fade"], [13, "Theater"], [15, "Running"], [17, "Twinkle"], [18, "Dissolve"],
-    [20, "Sparkle"], [40, "Scanner"], [41, "Lighthouse"], [64, "Juggle"], [65, "Palette"],
-    [66, "Fire 2012"], [68, "Bpm"], [74, "Colortwinkles"], [76, "Meteor"], [79, "Ripple"],
-    [87, "Glitter"], [92, "Sinelon"]
-  ]
+  # effects.txt lists the ported effects, one "<ID> <name>" line each, read on demand.
+  # Each fx<ID>.be is compiled when selected.
+  # Full-saturation hue wheel as a gradient, piecewise linear between six hues.
   static var WHEEL = bytes("00FF00002BFFFF005500FF008000FFFFAA0000FFD5FF00FFFFFF0000")
 
-  var strip, sbuf, out, frame, len, bpp    # strip, its buffer, pixmat on it, effect frame, pixels, 3 or 4
+  var strip, sbuf, out, frame, len, bpp    # len is the effect's virtual pixel count
+  var count, width, height, alternate      # physical LEDs and Newmota column layout
+  var mapping, offsets                     # WLED segment options, physical LED -> frame byte offset
   var pin, light_pin, period, last, t0, dark  # pin, Light mode, frame period (ms), timing, blanked
+  var name                                # segment name, also used by Scrolling Text
+  var support                             # optional helper loaded with the effect
   var fxe                                  # current effect [id, name, fn, defaults]
   var on, bri, fx, sx, ix, cx1, cx2, cx3, o1, o2, o3, pal, col
-  var palb, mapb, rampb, rampk, rotb, auxb # resolved palette, index bytes, scratch
+  var palb, rampb, rampk, rotb             # resolved palette, index bytes, scratch
   var now, call, step, aux0, aux1, data    # WLED's per-segment effect state
   var randt, s8                            # random palette change time, sin8 table
   var loop_fn
@@ -41,8 +38,11 @@ class Wled
       var v = int(math.sin(i * 6.2831853 / 256) * 32767) + 32767 + 128
       self.s8[i] = v > 65535 ? 255 : v >> 8
     end
-    self.rotb = bytes() self.mapb = bytes() self.rampb = bytes() self.auxb = bytes()
+    self.rotb = bytes() self.rampb = bytes()
     var st = persist.find("wled", {})
+    self.mapping = {"rev": false, "mi": false, "rY": false, "mY": false, "tp": false, "m12": 0}
+    self.set_mapping(st)
+    self.name = st.find("n", "")
     self.on = st.find("on", true)
     self.bri = st.find("bri", 128)
     self.sx = st.find("sx", 128)
@@ -57,7 +57,7 @@ class Wled
     self.col = [0xFFA000, 0, 0]
     var c = st.find("col", [])
     for i: 0 .. size(c) - 1 if i < 3 self.col[i] = self.parse_col(c[i]) end end
-    self.open_strip(pin, settings)
+    self.open_strip(settings)
     self.set_fx(st.find("fx", 0), false)
     if self.light_pin && self.on self.scheme14() end
     self.last = newmota.millis()
@@ -75,34 +75,59 @@ class Wled
   def unload()
     for c: ["Fx", "FxSpeed", "FxIntensity", "FxPalette", "FxColor", "Wled"] newmota.remove_cmd(c) end
     newmota.remove_fast_loop(self.loop_fn)
+    if self.light_pin && size(self.sbuf) != self.count * self.bpp self.open_strip({}) end
     self.out.clear()
     if self.strip.busy() newmota.delay(20) end
     if !self.strip.busy() self.strip.show() end
   end
 
   # Own pin: settings give count, order and reverse. The Light's pin: they must match the Light.
-  def open_strip(pin, settings)
+  def open_strip(settings)
     var n = settings.find("pixels", 30)
+    var h = settings.find("height", 1)
+    var alt = settings.find("alternate", false)
     var order = settings.find("order", "GRB")
     var rev = settings.find("reverse", false)
     if self.light_pin
       var p = newmota.cmd("Pixels")
       n = p["Pixels"]
+      h = p.find("PixelsHeight", 1)
+      alt = p.find("PixelsAlternate", 0) != 0
       rev = p["PixelsReverse"] != 0
       var t = newmota.cmd("PixelType")["PixelType"]
       order = ["GRB", "GRB", "RGB", "RBG", "BRG", "BGR", "GBR"][t & 7]
       if t & 8 order = (t & 16) ? "W" + order : order + "W" end
     end
-    self.strip = led_strip(pin, n, order, rev)
+    self.strip = led_strip(self.pin, n, order, rev)
     self.sbuf = self.strip.buffer()
-    self.len = n
+    self.count = n
+    self.geometry(h, alt)
     # RGBW pixels are W R G B, so the effects' 0xRRGGBB colours draw with white 0.
     self.bpp = size(order) == 4 ? 4 : 3
     self.out = pixmat(self.sbuf, n, 1, self.bpp)
-    self.frame = pixmat(n, 1, self.bpp)
-    self.mapb.clear()
-    self.rampk = nil
     self.dark = false
+  end
+
+  def geometry(h, alt)
+    self.height = h < 1 ? 1 : (h > self.count ? self.count : h)
+    self.width = (self.count + self.height - 1) / self.height
+    self.alternate = alt
+  end
+
+  # A change in wiring alone does not resize the mapped strip bytes.
+  def every_second() self.sync_geometry() end
+
+  def sync_geometry()
+    if !self.light_pin return end
+    if size(self.sbuf) != self.count * self.bpp
+      self.open_strip({})
+      self.reset()
+      return
+    end
+    var p = newmota.cmd("Pixels")
+    var h = self.height, alt = self.alternate
+    self.geometry(p.find("PixelsHeight", 1), p.find("PixelsAlternate", 0) != 0)
+    if self.height != h || self.alternate != alt self.reset() end
   end
 
   def scheme14()
@@ -115,17 +140,14 @@ class Wled
     var ms = newmota.millis()
     if ms - self.last < self.period return end
     self.last = ms
-    var s = self.strip
     var lit = self.on && self.bri > 0
     var b = self.bri
     if self.light_pin
       lit = self.on && light.get(0, "power")
       b = light.get(0, "bri")
-      if size(self.sbuf) != self.len * self.bpp   # Pixels changed the Light's strip
-        self.open_strip(self.pin, {})
-        self.reset()
-      end
+      if size(self.sbuf) != self.count * self.bpp self.sync_geometry() end
     end
+    var s = self.strip
     if !lit
       if !self.dark && !self.light_pin && !s.busy()
         self.out.clear() s.show() self.dark = true
@@ -137,38 +159,78 @@ class Wled
     if t < 0 || t > 0x3FFFFFFF self.t0 = ms t = 0 end
     self.now = t
     if self.pal == 1 && ms - self.randt > 5000 self.load_pal() end
-    self.fxe[2](self, self.frame)
+    if self.fxe[3].find("only2d", false) && (self.height == 1 || self.width == 1)
+      self.frame.fill(self.col[0])
+    else
+      self.fxe[2](self, self.frame)
+    end
     self.call += 1
     if !s.busy()
-      self.out.blit(self.frame, 0, 0, b)
+      self.render(b)
       s.show()
+    end
+  end
+
+  def render(b)
+    var dst = self.out, offsets = self.offsets
+    if offsets == nil
+      dst.blit(self.frame, 0, 0, b)
+      return
+    end
+    var src = self.frame.buffer(), step = -self.bpp, i = 0, n = self.count
+    while i < n
+      dst.set(i, 0, src.get(offsets.get(i * 2, 2), step), b)
+      i += 1
     end
   end
 
   # ---- effect selection and palettes ----
 
+  # Calls fn(id, name) for each effect in effects.txt until fn returns a value, and returns it.
+  def effects(fn)
+    import string
+    var f = open(self.PKG + "effects.txt", "r"), r
+    while r == nil
+      var line = f.readline()
+      if line == "" break end
+      var sp = string.find(line, " ")
+      r = fn(int(line[0 .. sp - 1]), line[sp + 1 .. -2])
+    end
+    f.close()
+    return r
+  end
+
   def find_fx(v)
     import string
-    for e: self.EFFECTS
-      if e[0] == v || (type(v) == 'string' && string.tolower(e[1]) == string.tolower(v)) return e end
-    end
-    return nil
+    var name = type(v) == "string" ? string.tolower(v) : nil
+    return self.effects(def (id, label)
+      if id == v || (name != nil && string.tolower(label) == name) return [id, label] end
+    end)
   end
 
   # As WLED's setMode(): with defaults the effect's sx, ix, c1-c3, o1-o3 and palette apply.
-  def set_fx(v, defaults)
+  def set_fx(v, defaults, overrides)
     var e = self.find_fx(v)
-    if e == nil e = self.EFFECTS[0] end
+    if e == nil e = self.find_fx(0) end
+    self.support = nil
     self.fxe = nil                      # lets the previous effect be collected first
     var x = compile(self.PKG + "fx" + str(e[0]) + ".be", "file", true)()
     self.fxe = [e[0], e[1], x[0], x[1]]
     self.fx = e[0]
     var d = x[1]
+    if d.contains("support")
+      self.support = compile(self.PKG + d["support"] + ".be", "file", true)()
+    end
     if defaults
       self.sx = d.find("sx", 128)  self.ix = d.find("ix", 128)
       self.cx1 = d.find("c1", 128) self.cx2 = d.find("c2", 128) self.cx3 = d.find("c3", 16)
       self.o1 = d.find("o1", false) self.o2 = d.find("o2", false) self.o3 = d.find("o3", false)
       if d.contains("pal") self.pal = d["pal"] end
+      for k: self.mapping.keys()
+        if overrides != nil && overrides.contains(k) continue end
+        if k == "m12" self.mapping[k] = d.find(k, 0)
+        elif d.contains(k) self.mapping[k] = d[k] end
+      end
     end
     self.reset()
     self.load_pal()
@@ -176,7 +238,26 @@ class Wled
 
   def reset()
     self.call = 0 self.step = 0 self.aux0 = 0 self.aux1 = 0 self.data = nil
-    self.frame.clear()
+    self.offsets = nil
+    self.frame = nil
+    if (self.width > 1 && self.height > 1) || self.mapping["rev"] || self.mapping["mi"]
+      compile(self.PKG + "layout.be", "file", true)()(self)
+    else
+      self.frame = pixmat(self.count, 1, self.bpp)
+    end
+    self.len = self.frame.width() * self.frame.height()
+  end
+
+  def set_mapping(j)
+    var changed = false
+    for k: self.mapping.keys()
+      if j.contains(k)
+        var v = k == "m12" ? j[k] : bool(j[k])
+        if k == "m12" && (type(v) != "int" || v < 0 || v > 4) continue end
+        if self.mapping[k] != v self.mapping[k] = v changed = true end
+      end
+    end
+    return changed
   end
 
   # Resolves the palette into bytes of WLED's gradient format, as WLED's loadPalette().
@@ -317,6 +398,14 @@ class Wled
   end
   def r8() import math return math.rand() & 255 end
   def r16(n) import math return ((math.rand() & 0xFFFF) * n) >> 16 end
+  def next_hue(previous)
+    while true
+      var hue = self.r8()
+      var distance = hue - previous
+      if distance < 0 distance = -distance end
+      if distance >= 42 && distance <= 213 return hue end
+    end
+  end
   def sin8(t) return self.s8[t & 255] end
   def tri8(x) x &= 255 return ((x & 0x80) ? 255 - x : x) << 1 & 255 end
   def cubic8(x)                                  # ease8InOutCubic(triwave8(x))
@@ -332,9 +421,23 @@ class Wled
   def beatsin88(b88, lo, hi)
     return lo + (((self.sin16(self.beat88(b88)) + 32768) * (hi - lo + 1)) >> 16)
   end
-  def beatsin8(bpm, lo, hi)
+  def beatsin8(bpm, lo, hi, phase)
     var b = self.beat88(bpm < 256 ? bpm << 8 : bpm) >> 8
+    if phase != nil b += phase end
     return lo + ((self.sin8(b) * (hi - lo + 1)) >> 8)
+  end
+
+  # WLED addPixelColorXY keeps the colour ratio when a channel overflows.
+  static def add_xy(f, x, y, c)
+    var old = f.get(x, y)
+    if old == nil return end
+    var r = (old >> 16 & 255) + (c >> 16 & 255)
+    var g = (old >> 8 & 255) + (c >> 8 & 255)
+    var b = (old & 255) + (c & 255)
+    var peak = r > g ? r : g
+    if b > peak peak = b end
+    if peak > 255 r = r * 255 / peak g = g * 255 / peak b = b * 255 / peak end
+    f.set(x, y, (r << 16) | (g << 8) | b)
   end
 
   # ---- commands ----
@@ -342,9 +445,12 @@ class Wled
   def state()
     var c = []
     for v: self.col c.push([(v >> 16) & 255, (v >> 8) & 255, v & 255]) end
-    return {"on": self.on, "bri": self.bri, "fx": self.fx, "sx": self.sx, "ix": self.ix,
+    var st = {"on": self.on, "bri": self.bri, "fx": self.fx, "sx": self.sx, "ix": self.ix,
             "pal": self.pal, "c1": self.cx1, "c2": self.cx2, "c3": self.cx3,
             "o1": self.o1, "o2": self.o2, "o3": self.o3, "col": c}
+    if self.name != "" st["n"] = self.name end
+    for k: self.mapping.keys() st[k] = self.mapping[k] end
+    return st
   end
 
   # Kept in persist, which writes it at a controlled restart; no flash write per command.
@@ -425,19 +531,27 @@ class Wled
   end
 
   # Applies WLED JSON state keys, top level or in "seg" (an object or the first of a list).
+  # Returns false and changes nothing for a segment name that is not a string of 64 bytes or less.
   def apply(j)
     var seg = j.find("seg")
     if type(seg) == 'instance' && classname(seg) == 'list' seg = size(seg) ? seg[0] : nil end
     if seg != nil
       for k: seg.keys() if !j.contains(k) j[k] = seg[k] end end
     end
+    if j.contains("n") && (type(j["n"]) != "string" || size(j["n"]) > 64) return false end
     var pal_changed = false
     if j.contains("on")
       var v = j["on"]
       self.on = v == "t" ? !self.on : bool(v)
     end
     if j.contains("bri") self.bri = int(j["bri"]) & 255 end
-    if j.contains("fx") self.set_fx(int(j["fx"]), j.find("fxdef", false)) end
+    if j.contains("n") self.name = j["n"] end
+    var mapped = self.set_mapping(j)
+    if j.contains("fx")
+      self.set_fx(int(j["fx"]), j.find("fxdef", false), j)
+    elif mapped
+      self.reset()
+    end
     for k: ["sx", "ix", "c1", "c2", "c3"]
       if j.contains(k)
         var v = int(j[k]) & 255
@@ -461,21 +575,55 @@ class Wled
     end
     if pal_changed self.load_pal() end
     self.changed()
+    return true
   end
 
   def cmd_wled(p, j)
     import json
-    if p == "effects"
-      var m = {}
-      for e: self.EFFECTS m[str(e[0])] = e[1] end
-      newmota.resp_cmnd(json.dump({"Effects": m}))
+    import string
+    if p == "info"
+      self.sync_geometry()
+      var leds = {"count": self.count, "rgbw": self.bpp == 4, "maxseg": 1}
+      if self.height > 1 leds["matrix"] = {"w": self.width, "h": self.height} end
+      newmota.resp_cmnd(json.dump({"leds": leds}))
+      return
+    elif p == "effects" || string.startswith(p, "effects ")
+      var requested = 1
+      if p != "effects"
+        var suffix = p[8..]
+        requested = int(suffix)
+        if requested < 1 || str(requested) != suffix
+          newmota.resp_cmnd_error()
+          return
+        end
+      end
+      # Leave room for the wrapper and continuation in the 1024-byte reply.
+      # IDs and names are ASCII with no JSON escapes.
+      var m = {}, reply = {"Effects": m}, used = 0, page = 1
+      self.effects(def (id, name)
+        id = str(id)
+        var entry_size = size(id) + size(name) + 6
+        if used + entry_size > 976
+          page += 1
+          if page > requested
+            reply["Next"] = "effects " + str(page)
+            return true
+          end
+          used = 0
+        end
+        used += entry_size
+        if page == requested m[id] = name end
+      end)
+      newmota.resp_cmnd(json.dump(reply))
       return
     elif p == "palettes"
       newmota.resp_cmnd(json.dump({"Palettes": self.read_pal(nil, nil)}))
       return
     elif p != ""
-      if j == nil || type(j) != 'instance' || classname(j) != 'map' newmota.resp_cmnd_error() return end
-      self.apply(j)
+      if j == nil || type(j) != 'instance' || classname(j) != 'map' || !self.apply(j)
+        newmota.resp_cmnd_error()
+        return
+      end
       if self.light_pin && self.on self.scheme14() end
     end
     newmota.resp_cmnd(json.dump(self.state()))

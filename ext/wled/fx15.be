@@ -5,14 +5,13 @@ return [def (e, f)
   var xs = e.ix >> 2
   var counter = ((e.now * e.sx) >> 9) & 255
   if e.pal == 0
-    var key = [e.col[0], e.col[1]]
-    if e.data == nil || e.data[0] != key[0] || e.data[1] != key[1]
+    if e.data == nil || e.data[0] != e.col[0] || e.data[1] != e.col[1]
       var b = bytes()
       for k: 0 .. 16
         var pos = k < 16 ? k * 16 : 255
         b.add(pos, 1) b.add(e.blend(e.col[1], e.col[0], e.sin8(pos)), -3)
       end
-      e.data = [key[0], key[1], b]
+      e.data = [e.col[0], e.col[1], b]
     end
     f.palette(e.data[2], (-counter) & 255, xs)
   else

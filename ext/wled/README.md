@@ -1,14 +1,13 @@
 # wled
 
-WLED effects for a WS2812 RGB or RGBW strip: 23 of WLED's 1D effects and its palettes, with WLED's speed,
-intensity, palette and colour semantics, on one segment that covers the whole strip. Ported from
-[WLED](https://github.com/wled/WLED) `wled00/FX.cpp` (commit `47023f4`).
+161 WLED effects and 73 palette choices for a WS2812 RGB or RGBW strip or matrix. One
+segment covers the whole output. The port follows [WLED at `47023f4`](https://github.com/wled/WLED/tree/47023f4/wled00)
+for effect IDs, parameters and defaults.
 
-Each frame the effect draws into a `pixmat`, which is copied with the brightness into the strip
-buffer and sent when the strip is not busy, at WLED's 42 frames per second by default. Effects
-use `pixmat`'s native fill, palette, fade and blur wherever WLED's algorithm allows; Running and
-Bpm with a palette other than Default, Fire 2012, Meteor, Ripple, Twinkle and Theater keep a loop
-over the pixels in Berry.
+The extension targets 42 frames per second. Each effect draws into a `pixmat`. On an ordinary
+strip a native `blit` copies the frame with brightness applied. Matrices and transformed strips
+use a lookup table of two bytes per physical LED and a Berry loop for output. Actual frame
+rate depends on the processor, LED count and effect. The driver sends frames only when idle.
 
 ## Effects
 
@@ -18,42 +17,252 @@ over the pixels in Berry.
 | 1 | Blink |
 | 2 | Breathe |
 | 3 | Wipe |
+| 4 | Wipe Random |
+| 5 | Random Colors |
+| 6 | Sweep |
+| 7 | Dynamic |
 | 8 | Colorloop |
 | 9 | Rainbow |
+| 10 | Scan |
+| 11 | Scan Dual |
 | 12 | Fade |
 | 13 | Theater |
+| 14 | Theater Rainbow |
 | 15 | Running |
+| 16 | Saw |
 | 17 | Twinkle |
 | 18 | Dissolve |
+| 19 | Dissolve Rnd |
 | 20 | Sparkle |
+| 21 | Sparkle Dark |
+| 22 | Sparkle+ |
+| 23 | Strobe |
+| 24 | Strobe Rainbow |
+| 25 | Strobe Mega |
+| 26 | Blink Rainbow |
+| 27 | Android |
+| 28 | Chase |
+| 29 | Chase Random |
+| 30 | Chase Rainbow |
+| 31 | Chase Flash |
+| 32 | Chase Flash Rnd |
+| 33 | Rainbow Runner |
+| 34 | Colorful |
+| 35 | Traffic Light |
+| 36 | Sweep Random |
+| 37 | Chase 2 |
+| 38 | Aurora |
+| 39 | Stream |
 | 40 | Scanner |
 | 41 | Lighthouse |
+| 42 | Fireworks |
+| 43 | Rain |
+| 44 | Tetrix |
+| 45 | Fire Flicker |
+| 46 | Gradient |
+| 47 | Loading |
+| 48 | Rolling Balls |
+| 49 | Fairy |
+| 50 | Two Dots |
+| 51 | Fairytwinkle |
+| 52 | Running Dual |
+| 54 | Chase 3 |
+| 55 | Tri Wipe |
+| 56 | Tri Fade |
+| 57 | Lightning |
+| 58 | ICU |
+| 59 | Multi Comet |
+| 60 | Scanner Dual |
+| 61 | Stream 2 |
+| 62 | Oscillate |
+| 63 | Pride 2015 |
 | 64 | Juggle |
 | 65 | Palette |
 | 66 | Fire 2012 |
+| 67 | Colorwaves |
 | 68 | Bpm |
+| 69 | Fill Noise |
+| 70 | Noise 1 |
+| 71 | Noise 2 |
+| 72 | Noise 3 |
+| 73 | Noise 4 |
 | 74 | Colortwinkles |
+| 75 | Lake |
 | 76 | Meteor |
+| 78 | Railway |
 | 79 | Ripple |
+| 80 | Twinklefox |
+| 81 | Twinklecat |
+| 82 | Halloween Eyes |
+| 83 | Solid Pattern |
+| 84 | Solid Pattern Tri |
+| 85 | Spots |
+| 86 | Spots Fade |
 | 87 | Glitter |
+| 88 | Candle |
+| 89 | Fireworks Starburst |
+| 90 | Fireworks 1D |
+| 91 | Bouncing Balls |
 | 92 | Sinelon |
+| 93 | Sinelon Dual |
+| 94 | Sinelon Rainbow |
+| 95 | Popcorn |
+| 96 | Drip |
+| 97 | Plasma |
+| 98 | Percent |
+| 99 | Ripple Rainbow |
+| 100 | Heartbeat |
+| 101 | Pacifica |
+| 102 | Candle Multi |
+| 103 | Solid Glitter |
+| 104 | Sunrise |
+| 105 | Phased |
+| 106 | Twinkleup |
+| 107 | Noise Pal |
+| 108 | Sine |
+| 109 | Phased Noise |
+| 110 | Flow |
+| 111 | Chunchun |
+| 112 | Dancing Shadows |
+| 113 | Washing Machine |
+| 114 | Rotozoomer |
+| 115 | Blends |
+| 116 | TV Simulator |
+| 117 | Dynamic Smooth |
+| 118 | Spaceships |
+| 119 | Crazy Bees |
+| 120 | Ghost Rider |
+| 121 | Blobs |
+| 122 | Scrolling Text |
+| 123 | Drift Rose |
+| 124 | Distortion Waves |
+| 125 | Soap |
+| 126 | Octopus |
+| 127 | Waving Cell |
+| 139 | GEQ |
+| 146 | Noise2D |
+| 147 | Perlin Move |
+| 149 | Firenoise |
+| 150 | Squared Swirl |
+| 151 | PacMan |
+| 152 | DNA |
+| 153 | Matrix |
+| 154 | Metaballs |
+| 160 | Funky Plank |
+| 161 | Shimmer |
+| 162 | Pulser |
+| 164 | Drift |
+| 165 | Waverly |
+| 166 | Sun Radiation |
+| 167 | Colored Bursts |
+| 168 | Julia |
+| 172 | Game Of Life |
+| 173 | Tartan |
+| 174 | Polar Lights |
+| 175 | Swirl |
+| 176 | Lissajous |
+| 177 | Frizzles |
+| 178 | Plasma Ball |
+| 179 | Flow Stripe |
+| 180 | Hiphotic |
+| 181 | Sindots |
+| 182 | DNA Spiral |
+| 183 | Black Hole |
+| 184 | Wavesins |
+| 186 | Akemi |
+| 218 | Color Clouds |
+| 219 | Slow Transition |
+| 220 | Analog Clock 2D |
+| 221 | Morse Code |
 
-IDs and names are WLED's. "Colorloop" is the whole strip cycling through the colours, "Rainbow"
-the rainbow along the strip.
+IDs and names follow WLED. Dedicated matrix effects show Solid on a single row or column.
+Other effects can use the matrix mappings below. Select a palette such as `FxPalette 11`
+for Hiphotic, since its default palette selects colour 1.
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
-| `Fx [<id>\|<name>]` | Selects an effect with its WLED defaults (speed, intensity, options, palette), as WLED's web page does, and switches the effect on. Without a value: `{"Fx":<id>,"Name":"<name>"}` |
+| `Fx [<id>\|<name>]` | Selects an effect with its WLED defaults (speed, intensity, options, palette, 1D mapping), as WLED's web page does, and switches the effect on. Without a value: `{"Fx":<id>,"Name":"<name>"}` |
 | `FxSpeed [0..255]` | WLED's `sx` |
 | `FxIntensity [0..255]` | WLED's `ix` |
 | `FxPalette [<id>\|<name>]` | WLED's `pal`, 0 to 72 with WLED's numbering and names |
 | `FxColor<1..3> [RRGGBB\|r,g,b]` | WLED's three colours; `FxColor` is `FxColor1` |
-| `Wled [<json>]` | Applies WLED JSON state keys, at the top level or in `seg`: `on` (also `"t"`), `bri`, `fx` (with `"fxdef":true` for the defaults), `sx`, `ix`, `c1`..`c3`, `o1`..`o3`, `pal`, `col` (`[[r,g,b],...]` or hex strings). Answers the state in the same keys |
-| `Wled effects`, `Wled palettes` | The effect IDs and names, the palette names in ID order |
+| `Wled [<json>]` | Applies WLED JSON state keys, at the top level or in `seg`: `on` (also `"t"`), `bri`, `fx` (with `"fxdef":true` for the defaults), `sx`, `ix`, `c1`..`c3`, `o1`..`o3`, `pal`, `col` (`[[r,g,b],...]` or hex strings). Also accepts the segment name `n` (a string of at most 64 bytes, else an error) and the mapping keys below. Answers the state in the same keys |
+| `Wled info` | Physical `leds.count`, `leds.rgbw`, `leds.maxseg` and, for height above 1, `leds.matrix.w` and `leds.matrix.h` |
+| `Wled effects [<page>]` | Effect IDs and names, paged to fit the 1,024-byte command limit. Follow each reply’s `Next` value, such as `effects 2`, until it is absent |
+| `Wled palettes` | Palette names in ID order |
 
 The state is kept with `persist` and written at a controlled restart, not on every command.
+
+## Matrices
+
+On the configured WS2812 Light, select the layout with Newmota's
+`Pixels <count>,<reverse>,<height>,<alternate>`. For a 32 × 8 matrix wired in alternating
+columns, try the following commands in order.
+
+```text
+Pixels 256,0,8,1
+Wled info
+Fx Matrix
+Fx Fire 2012
+Wled {"seg":{"fx":9,"fxdef":true,"m12":1}}
+```
+
+The `Pixels` reply supplies the total LED count (`Pixels`) and column height
+(`PixelsHeight`). Width is the count divided by height, rounded up. Height is clamped to
+1 through the LED count. If the last column is short, the missing cells have no output.
+The first column runs from top to bottom. `PixelsAlternate` reverses each odd column,
+including a short one. The strip driver applies `PixelsReverse` to the whole strip.
+Count changes take effect on the next frame. The extension checks for height and
+alternation changes once a second. A layout change restarts the running effect.
+
+The following [WLED segment options](https://kno.wled.ge/interfaces/json-api/) change how
+the effect draws without changing the wiring.
+
+| Key | Meaning |
+| --- | --- |
+| `rev`, `mi` | Reverse or mirror horizontally, also on a strip |
+| `rY`, `mY` | Reverse or mirror vertically |
+| `tp` | Transpose the axes |
+| `m12` | Map a 1D effect onto a matrix. 0 pixels in row order, 1 horizontal bars from the bottom, 2 arcs from the top left, 3 square corners from the top left, 4 pinwheel |
+
+`Fx` and `"fxdef":true` select the effect's default mapping. An explicit `m12` in the same
+command wins. Fire 2012 defaults to bars, with independent columns and `c2` controlling
+blur. Use `Fx Fire 2012` or `Wled {"fx":66,"fxdef":true}` to load those defaults. Fireworks,
+Rain, Palette, Ripple, Halloween Eyes, Fireworks 1D, Ripple Rainbow and the dedicated matrix
+effects draw in XY coordinates independently of `m12`. Palette uses WLED's aspect ratio
+when rotating, also on strips with `o3` off.
+
+### Text and time
+
+```text
+Wled {"seg":{"fx":122,"fxdef":true,"n":"Kitchen #HHMM0"}}
+Fx Analog Clock 2D
+```
+
+Scrolling Text reads the segment name `n` (up to 64 UTF-8 bytes). An empty name selects
+the local date and time. Tokens such as `#DATE`, `#DAY`, `#MON`, `#TIME` and `#HHMM` work
+in either case. Append `0` for leading zeroes on numeric fields. The clock uses 24-hour
+time in text and a 12-hour dial with optional seconds (`o1`) in Analog Clock 2D.
+Until Newmota has a valid local clock (`USE_TIME`), text shows the literal name or
+`WLED`, and the dial shows Solid.
+
+Scrolling Text resets `rev`, `mi`, `rY` and `mY` with its defaults. Specify any overrides
+in the same JSON command. Use `c1` for trail, `c2` for font size, `c3` (0–31) for rotation,
+`o1` for a gradient, and `o3` for reverse scrolling. Builds with `USE_DISPLAY_FONTS` use the
+available Spleen sizes. Enable `USE_DISPLAY_FONT_5X8` for eight-row panels. A built-in
+3 × 5 uppercase alphabet covers basic Latin text and digits when no suitable font is
+available. WLED custom fonts (`o2`) are unsupported.
+
+### Audio
+
+GEQ, Funky Plank, Waverly, Swirl and Akemi use WLED's BeatSin simulation by default.
+With `USE_BERRY_AUDIO`, they follow a running Newmota `audio.spectrum` session. The
+extension leaves microphone control to the owner of the session. It groups the available
+third-octave bands into 16 bins, maps −80 to −20 dBFS onto 0–255 and uses the strongest
+bin as the volume. Live response differs from WLED's audio processing. When the spectrum
+stops, simulation resumes.
 
 ## The strip and the Light
 
@@ -63,6 +272,8 @@ The state is kept with `persist` and written at a controlled restart, not on eve
 | --- | --- | --- |
 | `pin` | the `WS2812` pin | GPIO of the strip |
 | `pixels` | `30` | Pixel count, on a pin of its own |
+| `height` | `1` | Column height, on a pin of its own |
+| `alternate` | `false` | Reverse odd columns, on a pin of its own |
 | `order` | `"GRB"` | Colour order, on a pin of its own; `W` appended or prepended for RGBW, as `led_strip` takes it |
 | `reverse` | `false` | Reversed strip, on a pin of its own |
 | `fps` | `42` | Frames per second |
@@ -79,37 +290,81 @@ leaves the strip to the Light.
 
 ## Differences from WLED
 
-- One segment over the whole strip; no segments, transitions, presets, playlists or 2D options.
+- One segment covers the whole output. Multiple segments, grouping, spacing, transitions,
+  presets and playlists remain unported. `Wled` is a Newmota command.
+  It accepts the first segment in a list and does not provide WLED's HTTP or realtime protocols.
+- The pinned catalog has 38 dedicated matrix effects, nine effects marked for both
+  strips and matrices, and 16 optional 2D particle effects. The extension includes all
+  38 dedicated effects, including the original Ghost Rider and Blobs, and seven of the
+  nine dual-mode effects. Image (53) needs animated GIF playback. Newmota's Berry
+  `img` decodes JPEG. Copy Segment (77) requires multiple segments. The PS effects
+  (15 strip and 16 matrix effects) need WLED's particle simulation, collision handling and
+  renderer. The 24 remaining audio-reactive strip effects are also outside this port.
+- The fixed-point Perlin routines run in Berry. Noise 1–3 and Color Clouds may run
+  below the target rate on long strips. The same applies to Soap, Sun Radiation,
+  Rotozoomer and Polar Lights on large matrices.
+  Fireworks 1D limits each burst to 127 sparks. Clock and subpixel drawing can differ
+  slightly at edges.
+- Arc and Pinwheel sample the nearest radius or corresponding angular sector for each LED.
+  Boundaries can differ from WLED's circle and ray drawing. Smear options adjust the effect
+  parameters but use ordinary `pixmat.blur()`. Drift shows Solid below a longest side of four.
 - On RGBW strips the effects draw with white 0, as WLED's default "Manual only" auto-white mode
   does with colours that have no white; the white part of WLED's colours (its white slider) and
   the automatic white modes are not ported.
 - Colours are sent without gamma correction: WLED corrects every colour with gamma 2.2 before
   output, `pixmat` has no per-pixel gamma, so colours and fades look lighter than in WLED.
+  Where WLED applies an inverse gamma inside an effect only to cancel its output gamma (Traffic
+  Light, Aurora, Pride 2015, Colortwinkles, Twinklefox, Twinklecat, Noise Pal, Matrix and Funky
+  Plank), the port leaves it out, so these brightness steps reach the LEDs as in WLED. Pacifica's
+  built-in palettes, which WLED stores gamma 2.0 inverted, are the colours WLED's LEDs show.
+  Fairytwinkle applies WLED's gamma 2.2 curve to its fade twice: once as WLED does inside the
+  effect and once in place of WLED's output gamma.
+- Slow Transition blends the RGB palette. Its duration is 10 seconds at speed 0 and
+  1–255 minutes at other speeds. White and colour-temperature transitions are unavailable.
+- Tetrix, Bouncing Balls, Popcorn, and Drip run independently in each matrix column
+  when using Bar mapping. Bouncing Balls caps the total state at 512 balls, which
+  can reduce the maximum density on wide matrices. Subpixel draw positions follow
+  the available `pixmat` operations.
 - Palettes are interpolated over their full gradient, where WLED first reduces them to 16 colours;
   a moving palette jumps from its end to its start where WLED blends over the last sixteenth.
   Fire 2012 and Colortwinkles blend palette colours where WLED does not. "Random Cycle" takes a
   new random palette every 5 s without blending.
 - Fading towards colour 2 (WLED's `fade_out`) uses `pixmat.fade()`, which reaches the colour as
   WLED does but may step one count further per frame. Fading to black is WLED's exactly.
-- Options not ported: Dissolve "Complete" (`o2`), Meteor "Smooth" (`o3`), Fire 2012's 2D blur.
+- Dissolve "Complete" (`o2`) and Meteor "Smooth" (`o3`) are not ported.
 
 ## Required features
 
 `USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP` (with `USE_WS2812`), `USE_BERRY_GPIO` and
 `USE_BERRY_PERSIST`, and a firmware whose `pixmat` has `palette`, `color`, `fade` and `blur` and
-whose `newmota` has `add_fast_loop` (Newmota `ac048bfc` or later).
+stores RGBW pixels as W R G B, and whose `newmota` has `add_fast_loop` (Newmota `ee563f48` or
+later).
 
 ## Package
 
 | Member | Content |
 | --- | --- |
 | `wled.be` | Main file: frame loop, palettes, commands, Light handling |
-| `fx<ID>.be` | One effect each, compiled when it is selected, so only the running effect takes RAM |
+| `layout.be` | Builds the output lookup table when an effect or its geometry changes |
+| `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
+| `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, fixed-point Perlin noise, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
+| Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |
+| `effects.txt` | The ported effects, one `<ID> <name>` line each; read by `Fx` and `Wled effects`, not kept in RAM |
 | `palettes.bin` | WLED's palettes 6 to 72: ID, name length, entry count, name, then WLED's gradient entries (position, red, green, blue); written by `tools/wled_palettes.py` from a WLED checkout |
+
+## Host check
+
+From the repository root run `berry tests/wled.be` with a host Berry interpreter built
+with Newmota's native `pixmat`, file support, `global`, `introspect`, `json`, `math` and
+`string`. The test substitutes the strip and firmware services, checks layout, commands,
+brightness and resizing, and exercises every effect. Additional cases check Perlin samples
+against WLED, a Game Of Life oscillator, the clock and text, spectrum input, command
+pagination and mirrored RGBW panels. It does not test device timing, physical audio input,
+firmware fonts or LED hardware.
 
 ## Licence
 
-The effects (`fx*.be`, and the helpers in `wled.be` that reproduce WLED's `color_from_palette`,
+The effects (`fx*.be`, their shared effect modules, `layout.be`, `noise.be`, `sound.be`, `wu.be` and the helpers in `wled.be` that reproduce WLED's `color_from_palette`,
 `fade_out`, `color_wheel` and palette loading) are ported from WLED, which is
 
 > Copyright (c) 2016-present Christian Schwinne and individual WLED contributors
@@ -120,7 +375,7 @@ later, Adapted from code originally licensed under the MIT license". The port is
 the GPL v3 like this repository, by the compatibility clause of EUPL v. 1.2 (Article 5, GPL v3 is
 in its appendix of compatible licences).
 
-The beat and wave functions and Fire 2012 (by Mark Kriegsman), and the palettes Party, Cloud,
+The beat and wave functions, Fire 2012, Twinklefox, Pacifica, Pride 2015, and the palettes Party, Cloud,
 Lava, Ocean, Forest, Rainbow and Rainbow Bands, come from FastLED through WLED under the MIT
 licence:
 

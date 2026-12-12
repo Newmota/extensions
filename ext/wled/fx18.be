@@ -7,7 +7,8 @@ return [def (e, f)
   var j = 0
   while j <= n / 15
     if e.r8() <= e.ix
-      for t: 0 .. 9
+      var t = 0
+      while t <= 9
         var i = e.r16(n)
         if e.aux0
           if f.get(i, 0) == c1
@@ -19,6 +20,7 @@ return [def (e, f)
           f.set(i, 0, c1)
           break
         end
+        t += 1
       end
     end
     j += 1

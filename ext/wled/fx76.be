@@ -26,12 +26,16 @@ return [def (e, f)
     end
     i += 1
   end
-  for m: 0 .. num - 1
+  var m = 0
+  while m < num
     var s = (start + m * n / num) % n
-    for j: 0 .. size_m - 1
+    var j = 0
+    while j < size_m
       var x = (s + j) % n
       trail[x] = mx
       f.set(x, 0, e.o1 ? e.cfi(mx, 255, 255) : e.cfi(x * mx / n, 0, 255))
+      j += 1
     end
+    m += 1
   end
 end, {"c1": 0, "c3": 1}]
