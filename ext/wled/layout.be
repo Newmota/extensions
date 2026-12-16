@@ -22,18 +22,25 @@ return def (e)
   end
   e.frame = xy ? pixmat(w, h, e.bpp) : pixmat(n, 1, e.bpp)
 
-  # led_strip.show() handles PixelsReverse. The Light's alternation only applies
-  # to frames it draws itself. Reverse odd columns here, including a short last one.
+  # The strip is Tasmota's pixmat(buffer, width, height, bpp, alternate): row r holds LEDs
+  # r*width to r*width+width-1, and alternate reverses each odd row. led_strip.show()
+  # handles PixelsReverse. A full matrix with no transform or 1D mapping blits into it.
+  if matrix && e.count == e.width * e.height && mode == 0 &&
+     !tp && !m["mi"] && !m["mY"] && !m["rev"] && !m["rY"]
+    e.view = xy ? e.frame : pixmat(e.frame.buffer(), w, h, e.bpp)
+    e.dst = pixmat(e.sbuf, w, h, e.bpp, bool(e.alternate))
+    return
+  end
+
+  # Otherwise every LED reads its pixel through a table; an odd short last row is
+  # reversed as in that pixmat and starts at the right edge.
   var offsets = bytes()
   offsets.resize(e.count * 2)
   var i = 0
   while i < e.count
-    var col = matrix ? i / e.height : i
-    var row = matrix ? i % e.height : 0
-    if matrix && e.alternate && (col & 1)
-      var remaining = e.count - col * e.height
-      row = (remaining < e.height ? remaining : e.height) - 1 - row
-    end
+    var col = matrix ? i % e.width : i
+    var row = matrix ? i / e.width : 0
+    if matrix && e.alternate && (row & 1) col = e.width - 1 - col end
     var x = tp ? row : col
     var y = tp ? col : row
     if x >= w x = cols - 1 - x end

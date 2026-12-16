@@ -66,11 +66,35 @@ def check(e, expected)
   for i: 0 .. e.count - 1 assert(e.out.get(i, 0) == expected[i], format("pixel %i", i)) end
 end
 
+# A full matrix with no transform or 1D mapping blits into a serpentine pixmat over the strip
+# buffer without a table. Each LED gets the frame pixel of its row-order position, odd rows
+# reversed with alternate, scaled as set(..., b) scales it in the table loop.
+def serpentine(e, b, fill)
+  var w = e.width, ref = pixmat(1, 1, e.bpp), seed = 7
+  assert(e.offsets == nil && e.view.width() == w && e.view.height() == e.height)
+  if fill
+    for y: 0 .. e.height - 1
+      for x: 0 .. w - 1
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        e.view.set(x, y, seed)
+      end
+    end
+  end
+  e.render(b)
+  for i: 0 .. e.count - 1
+    var y = i / w, x = i % w
+    if e.alternate && (y & 1) x = w - 1 - x end
+    ref.set(0, 0, e.view.get(x, y), b)
+    assert(e.out.get(i, 0) == ref.get(0, 0), format("LED %i", i))
+  end
+end
+
 var e = Engine({})
 var EFFECTS = []
 e.effects(def (id, name) EFFECTS.push(id) EFFECTS.push(name) end)
 assert(e.strip.reverse)
-check(e, [1,5,9,10,6,2,3,7,11,12,8,4])
+assert(e.offsets == nil)
+check(e, [1,2,3,4,8,7,6,5,9,10,11,12])
 e.cmd_wled("info", nil)
 var leds = Host.reply["leds"]
 assert(leds["count"] == 12 && leds["matrix"]["w"] == 4 && leds["matrix"]["h"] == 3)
@@ -94,19 +118,20 @@ end
 assert(e.find_fx("pAcIfIcA")[0] == 101)
 e.geometry(3, false)
 e.reset()
-check(e, [1,5,9,2,6,10,3,7,11,4,8,12])
-e.apply({"seg": [{"rev": true, "rY": true}]})
-check(e, [12,8,4,11,7,3,10,6,2,9,5,1])
-e.apply({"rev": false, "rY": false, "tp": true})
+assert(e.offsets == nil)
 check(e, [1,2,3,4,5,6,7,8,9,10,11,12])
+e.apply({"seg": [{"rev": true, "rY": true}]})
+check(e, [12,11,10,9,8,7,6,5,4,3,2,1])
+e.apply({"rev": false, "rY": false, "tp": true})
+check(e, [1,4,7,10,2,5,8,11,3,6,9,12])
 e.apply({"tp": false, "mi": true, "mY": true})
-check(e, [1,3,1,2,4,2,2,4,2,1,3,1])
+check(e, [1,2,2,1,3,4,4,3,1,2,2,1])
 e.apply({"mi": false, "mY": false, "seg": {"m12": 1}})
-check(e, [3,2,1,3,2,1,3,2,1,3,2,1])
+check(e, [3,3,3,3,2,2,2,2,1,1,1,1])
 e.apply({"m12": 2})
-check(e, [1,2,3,2,2,3,3,3,4,4,4,5])
+check(e, [1,2,3,4,2,2,3,4,3,3,4,5])
 e.apply({"m12": 3})
-check(e, [1,2,3,2,2,3,3,3,3,4,4,4])
+check(e, [1,2,3,4,2,2,3,4,3,3,3,4])
 e.apply({"m12": 4})
 assert(e.len == 16)
 tick(e)
@@ -139,15 +164,47 @@ tick(e)
 assert(e.strip.shown == shown && e.count == 12)
 Host.pixels["PixelsHeight"] = 3
 e = Engine({})
-assert(e.count == 11)
-check(e, [1,5,9,10,6,2,3,7,11,8,4])
+assert(e.count == 11 && e.offsets != nil)
+check(e, [1,2,3,4,8,7,6,5,9,10,11])
 
 Persistent.wled = nil
 var rgbw = Engine({"pin": 5, "pixels": 6, "height": 2, "order": "WGRB", "alternate": true})
-check(rgbw, [1,4,5,2,3,6])
+assert(rgbw.offsets == nil)
+check(rgbw, [1,2,3,6,5,4])
 rgbw.frame.fill(0xFF0000)
 rgbw.render(128)
 assert(rgbw.out.get(0, 0) == 0x800000)
+# An odd short last row is reversed as in the serpentine pixmat: it starts at the right edge.
+var short = Engine({"pin": 5, "pixels": 7, "height": 2, "alternate": true})
+assert(short.offsets != nil)
+check(short, [1,2,3,4,8,7,6])
+short.geometry(2, false)
+short.reset()
+check(short, [1,2,3,4,5,6,7])
+# The blit matches the row order for RGB and RGBW, both alternate settings and dimmed output,
+# with a 1D frame in row order and with a 2D frame. Fire 2012 and Soap read their frame bytes
+# row by row; the frame stays separate from the serpentine strip.
+for order: ["GRB", "WGRB"]
+  for alt: [false, true]
+    for shape: [[12,3], [64,8], [6,2]]
+      var full = Engine({"pin": 5, "pixels": shape[0], "height": shape[1], "order": order, "alternate": alt})
+      for b: [255, 128, 1, 0] serpentine(full, b, true) end
+      full.set_fx(153, true)
+      assert(full.view == full.frame)
+      for b: [255, 77] serpentine(full, b, true) end
+      for id: [66, 125]
+        full.set_fx(id, true)
+        full.ix = 255
+        for k: 0 .. 4 tick(full) end
+        assert(full.frame.width() == full.width && full.frame.height() == full.height)
+        serpentine(full, 200, false)
+        var lit = 0
+        for i: 0 .. full.count - 1 if full.out.get(i, 0) lit += 1 end end
+        assert(lit > 0)
+      end
+    end
+  end
+end
 var line = Engine({"pin": 5, "pixels": 5})
 assert(line.offsets == nil && line.len == 5)
 line.set_fx(153, true)
@@ -178,11 +235,15 @@ for shape: [[11,3], [12,3], [5,4], [4,2], [9,3], [32,5], [512,511], [512,16], [5
       test.apply({"rev": opts & 1, "rY": opts & 2, "tp": opts & 4,
                   "mi": opts & 8, "mY": opts & 16, "m12": mode})
       tick(test)
-      for i: 0 .. test.count - 1
-        var off = test.offsets.get(i * 2, 2)
-        assert(off >= 0 && off < test.len * test.bpp && off % test.bpp == 0)
-        assert(test.out.get(i, 0) != 0)
+      if test.offsets == nil
+        assert(opts == 0 && mode == 0 && test.count == test.width * test.height)
+      else
+        for i: 0 .. test.count - 1
+          var off = test.offsets.get(i * 2, 2)
+          assert(off >= 0 && off < test.len * test.bpp && off % test.bpp == 0)
+        end
       end
+      for i: 0 .. test.count - 1 assert(test.out.get(i, 0) != 0) end
     end
   end
 end

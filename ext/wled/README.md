@@ -4,9 +4,11 @@
 segment covers the whole output. The port follows [WLED at `47023f4`](https://github.com/wled/WLED/tree/47023f4/wled00)
 for effect IDs, parameters and defaults.
 
-The extension targets 42 frames per second. Each effect draws into a `pixmat`. On an ordinary
-strip a native `blit` copies the frame with brightness applied. Matrices and transformed strips
-use a lookup table of two bytes per physical LED and a Berry loop for output. Actual frame
+The extension targets 42 frames per second. Each effect draws into a `pixmat`. On a strip, and
+on a full matrix without segment options or a 1D mapping, a native `blit` copies the frame with
+brightness applied, on a matrix into a serpentine `pixmat` over the strip buffer. Transformed
+layouts, 1D mappings onto a matrix and a short last row use a lookup table of two bytes per
+physical LED and a Berry loop for output. Actual frame
 rate depends on the processor, LED count and effect. The driver sends frames only when idle.
 
 ## Effects
@@ -199,7 +201,7 @@ The state is kept with `persist` and written at a controlled restart, not on eve
 
 On the configured WS2812 Light, select the layout with Newmota's
 `Pixels <count>,<reverse>,<height>,<alternate>`. For a 32 × 8 matrix wired in alternating
-columns, try the following commands in order.
+rows, try the following commands in order.
 
 ```text
 Pixels 256,0,8,1
@@ -211,11 +213,14 @@ Fx Fire 2012
 Wled {"seg":{"fx":9,"fxdef":true,"m12":1}}
 ```
 
-The `Pixels` reply supplies the total LED count (`Pixels`) and column height
-(`PixelsHeight`). Width is the count divided by height, rounded up. Height is clamped to
-1 through the LED count. If the last column is short, the missing cells have no output.
-The first column runs from top to bottom. `PixelsAlternate` reverses each odd column,
-including a short one. The strip driver applies `PixelsReverse` to the whole strip.
+The `Pixels` reply supplies the total LED count (`Pixels`) and the number of rows
+(`PixelsHeight`), as Tasmota's `pixmat(buffer, width, height, bpp, alternate)` takes them.
+Width is the count divided by height, rounded up. Height is clamped to 1 through the LED count.
+The first row runs from left to right. `PixelsAlternate` reverses each odd row; a short odd
+last row then starts at the right edge. The missing cells of a short last row have no output.
+The strip driver applies `PixelsReverse` to the whole strip. A panel wired in columns takes
+its columns as rows, for example `Pixels 256,0,32,1` for 32 columns of 8 LEDs, and
+`Wled {"tp":true}` draws the effects 32 wide.
 The extension reads `Pixels` once, when it starts. After a layout change, run `ExtStop wled`
 and `ExtStart wled` or restart; until then a changed count leaves the strip untouched.
 
@@ -274,8 +279,8 @@ stops, simulation resumes.
 | --- | --- | --- |
 | `pin` | the `WS2812` pin | GPIO of the strip |
 | `pixels` | `30` | Pixel count, on a pin of its own |
-| `height` | `1` | Column height, on a pin of its own |
-| `alternate` | `false` | Reverse odd columns, on a pin of its own |
+| `height` | `1` | Number of rows, on a pin of its own |
+| `alternate` | `false` | Reverse odd rows, on a pin of its own |
 | `order` | `"GRB"` | Colour order, on a pin of its own; `W` appended or prepended for RGBW, as `led_strip` takes it |
 | `reverse` | `false` | Reversed strip, on a pin of its own |
 | `fps` | `42` | Frames per second |
@@ -347,7 +352,7 @@ later).
 | Member | Content |
 | --- | --- |
 | `wled.be` | Main file: frame loop, palettes, commands, Light handling |
-| `layout.be` | Builds the output lookup table when an effect or its geometry changes |
+| `layout.be` | Sets up the output when an effect or its geometry changes: a serpentine `pixmat` view or the lookup table |
 | `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
 | `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, fixed-point Perlin noise, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
 | Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |
@@ -359,7 +364,8 @@ later).
 From the repository root run `berry tests/wled.be` with a host Berry interpreter built
 with Newmota's native `pixmat`, file support, `global`, `introspect`, `json`, `math` and
 `string`. The test substitutes the strip and firmware services, checks layout, commands,
-brightness and resizing, and exercises every effect. Additional cases check Perlin samples
+brightness and resizing, compares the native matrix blit with the row order on RGB and RGBW
+strips, and exercises every effect. Additional cases check Perlin samples
 against WLED, a Game Of Life oscillator, the clock and text, spectrum input, command
 pagination and mirrored RGBW panels. It does not test device timing, physical audio input,
 firmware fonts or LED hardware.

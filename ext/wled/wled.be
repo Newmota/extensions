@@ -11,8 +11,9 @@ class Wled
   static var WHEEL = bytes("00FF00002BFFFF005500FF008000FFFFAA0000FFD5FF00FFFFFF0000")
 
   var strip, sbuf, out, frame, len, bpp    # len is the effect's virtual pixel count
-  var count, width, height, alternate      # physical LEDs and Newmota column layout
+  var count, width, height, alternate      # physical LEDs and their rows, as Tasmota's pixmat
   var mapping, offsets                     # WLED segment options, physical LED -> frame byte offset
+  var view, dst                            # frame and strip pixmats for a native blit
   var pin, light_pin, period, last, t0, dark  # pin, Light mode, frame period (ms), timing, blanked
   var name                                # segment name, also used by Scrolling Text
   var support                             # optional helper loaded with the effect
@@ -157,12 +158,12 @@ class Wled
   end
 
   def render(b)
-    var dst = self.out, offsets = self.offsets
+    var offsets = self.offsets
     if offsets == nil
-      dst.blit(self.frame, 0, 0, b)
+      self.dst.blit(self.view, 0, 0, b)
       return
     end
-    var src = self.frame.buffer(), step = -self.bpp, i = 0, n = self.count
+    var dst = self.out, src = self.frame.buffer(), step = -self.bpp, i = 0, n = self.count
     while i < n
       dst.set(i, 0, src.get(offsets.get(i * 2, 2), step), b)
       i += 1
@@ -225,11 +226,14 @@ class Wled
     self.call = 0 self.step = 0 self.aux0 = 0 self.aux1 = 0 self.data = nil
     self.offsets = nil
     self.frame = nil
+    self.view = nil
+    self.dst = self.out
     if (self.width > 1 && self.height > 1) || self.mapping["rev"] || self.mapping["mi"]
       compile(self.PKG + "layout.be", "file", true)()(self)
     else
       self.frame = pixmat(self.count, 1, self.bpp)
     end
+    if self.view == nil self.view = self.frame end
     self.len = self.frame.width() * self.frame.height()
   end
 
