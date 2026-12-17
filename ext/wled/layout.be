@@ -27,7 +27,7 @@ return def (e)
   # handles PixelsReverse. A full matrix with no transform or 1D mapping blits into it.
   if matrix && e.count == e.width * e.height && mode == 0 &&
      !tp && !m["mi"] && !m["mY"] && !m["rev"] && !m["rY"]
-    e.view = xy ? e.frame : pixmat(e.frame.buffer(), w, h, e.bpp)
+    e.view = xy ? e.frame : pixmat(e.frame._buf, w, h, e.bpp)
     e.dst = pixmat(e.sbuf, w, h, e.bpp, bool(e.alternate))
     return
   end

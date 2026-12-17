@@ -66,7 +66,7 @@ return [def (e, f)
       f.blur(blur)
     elif e.cx2 > 1
       # WLED blurCols: no sideways spread at the low end of the slider.
-      var b = f.buffer(), row = cols * e.bpp
+      var b = f._buf, row = cols * e.bpp
       var keep = 255 - (e.cx2 >> 1)
       var j = 0
       while j < row

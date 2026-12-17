@@ -3,7 +3,7 @@
 def shift(e, f, rows, noise, tmp)
   import math
   var w = f.width(), count = rows ? f.height() : w, n = rows ? w : f.height()
-  var stride = rows ? 1 : w, pixels = f.buffer(), bpp = e.bpp
+  var stride = rows ? 1 : w, pixels = f._buf, bpp = e.bpp
   var amp = math.max(1, (n - 8) >> 3) * (1 + (e.cx1 >> 5))
   var i = 0
   while i < count

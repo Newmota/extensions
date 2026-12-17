@@ -163,7 +163,7 @@ class Wled
       self.dst.blit(self.view, 0, 0, b)
       return
     end
-    var dst = self.out, src = self.frame.buffer(), step = -self.bpp, i = 0, n = self.count
+    var dst = self.out, src = self.frame._buf, step = -self.bpp, i = 0, n = self.count
     while i < n
       dst.set(i, 0, src.get(offsets.get(i * 2, 2), step), b)
       i += 1
