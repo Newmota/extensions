@@ -3,9 +3,11 @@
 return [def (e, f)
   e.step += 1 + e.sx / 16
   var x = e.beatsin8(11, 0, 255), y = e.step / 42
-  var i = 0
+  # Palette 0 is colour 1 whatever the noise.
+  if e.pal == 0 f.fill(e.col[0]) return end
+  var i = 0, noise = e.support, t = e.step
   while i < e.len
-    var n = (e.support((i + x) * 320, (i + y) * 320, e.step, true) >> 8) & 255
+    var n = (noise((i + x) * 320, (i + y) * 320, t, true) >> 8) & 255
     f.set(i, 0, e.cfi(e.sin8(n * 3), 0, 255))
     i += 1
   end

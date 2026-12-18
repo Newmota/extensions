@@ -257,6 +257,16 @@ assert(noise(-1229215147, -333350992) == 173)
 assert(noise(-1229215147, -333350992, 1073882959) == 120)
 assert(noise(-1229215147, -333350992, 1073882959, true) == 41198)
 assert(noise(787180642, 19169369, 1595796964, true) == 36115)
+# 1D, wide 2D and the lattice edge: as at the pinned commit, only perlin8 wraps the next
+# lattice coordinate; perlin16 steps from 0xFFFF to 0x10000.
+assert(noise(40000) == 203)
+assert(noise(-1229215147) == 169)
+assert(noise(787180642, nil, nil, true) == 31414)
+assert(noise(-12345, nil, nil, true) == 32803)
+assert(noise(787180642, 19169369, nil, true) == 27866)
+assert(noise(0, -32768, nil, true) == 14281)
+assert(noise(65535, 65535, 65535) == 131)
+assert(noise(-1, -1, -1, true) == 33143)
 
 # Exercise clock defaults, a fixed local time, token expansion and the small fallback font.
 Persistent.wled = nil

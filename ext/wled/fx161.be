@@ -27,7 +27,7 @@ return [def (e, f)
   else
     pos = e.len << 7
   end
-  var i = 0
+  var i = 0, noise = e.support
   while i < e.len
     var d = pos - (i << 8)
     if d < 0 d = -d end
@@ -37,7 +37,7 @@ return [def (e, f)
       if e.cx2
         var phase = (e.now * e.cx3) << 5
         bri = e.o1 ? (e.sin16((i * e.cx2 << 6) + phase) >> 8) + 128 :
-                     (e.support(i * e.cx2 << 7, phase, nil, true) >> 8) & 255
+                     (noise(i * e.cx2 << 7, phase, nil, true) >> 8) & 255
       end
       color = e.blend(e.cfi(idx, 0, bri), e.col[1], d / radius)
     end

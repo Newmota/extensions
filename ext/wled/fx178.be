@@ -6,12 +6,12 @@ return [def (e, f)
   if e.cx1 >> 2 f.fade((e.cx1 >> 2) + 1) end
   # WLED's uint32 now * 8 / d wraps at 2^32; perlin8 uses t mod 2^16, so reduce now mod d << 16.
   var d = 256 - e.sx, t = (e.now & 0x1FFFFFFF) % (d << 16) * 8 / d
-  var b = e.data, hue = e.beat88(5 << 8) >> 8
+  var b = e.data, hue = e.beat88(5 << 8) >> 8, noise = e.support
   var y = 0
-  while y < h b[y] = e.support(t, y*interval, t) y += 1 end
+  while y < h b[y] = noise(t, y*interval, t) y += 1 end
   var x = 0
   while x < w
-    var v = e.support(x*interval, t, t), shift = v * (h - 1) / 255
+    var v = noise(x*interval, t, t), shift = v * (h - 1) / 255
     var c = pixmat.color(e.palb, hue, v)
     y = 0
     while y < h

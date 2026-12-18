@@ -3,12 +3,12 @@ return [def (e, f)
   import math
   var w = f.width(), h = f.height(), ms = e.now / 15
   if !e.call e.data = bytes() e.data.resize(e.len) e.step = 0.0 end
-  var plasma = e.data, i = 0
+  var plasma = e.data, noise = e.support, xor = e.o1, i = 0
   var y = 0
   while y < h
     var x = 0
     while x < w
-      plasma[i] = e.o1 ? (((x*4 ^ y*4) + ms / 6) & 255) : e.support(x*40, y*40, ms)
+      plasma[i] = xor ? (((x*4 ^ y*4) + ms / 6) & 255) : noise(x*40, y*40, ms)
       i += 1
       x += 1
     end

@@ -1,12 +1,11 @@
 # WLED Waverly, Stepko and Andrew Tuline, FX.cpp, EUPL-1.2, see README.md.
 return [def (e, f)
   import math
-  if !e.call e.data = compile(e.PKG + "noise.be", "file", true)() end
-  var volume = e.support(e)[16], w = f.width(), h = f.height(), t = e.now / 2
+  var volume = e.support(e)[16], w = f.width(), h = f.height(), t = e.now / 2, noise = pixmat.noise
   if e.sx f.fade(math.min(255, e.sx + 1)) end
   var x = 0
   while x < w
-    var n = (1 + e.ix / 64) * e.data(x * 45, t, t) / 64 * volume * h / 512
+    var n = (1 + e.ix / 64) * noise(x * 45, t, t) / 64 * volume * h / 512
     var y = 0, top = math.min(n, h)
     while y < top
       var c = pixmat.color(e.palb, 250 - y * 250 / n)

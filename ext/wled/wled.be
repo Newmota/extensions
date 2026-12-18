@@ -1,4 +1,4 @@
-#@ extension:{"id":"wled","version":5,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":6,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.

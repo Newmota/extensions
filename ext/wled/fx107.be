@@ -34,11 +34,11 @@ return [def (e, f)
     end
     p = data
   end
-  var scale = 15 + (e.ix >> 2)
+  var scale = 15 + (e.ix >> 2), noise = e.support, n = e.len, t = e.aux0
   var i = 0
-  while i < e.len
+  while i < n
     var x = i * scale
-    f.set(i, 0, pixmat.color(p, e.support(x, e.aux0 + x) & 255))
+    f.set(i, 0, pixmat.color(p, noise(x, t + x) & 255))
     i += 1
   end
   e.aux0 = (e.aux0 + e.beatsin8(10, 1, 4)) & 65535

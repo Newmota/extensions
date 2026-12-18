@@ -36,14 +36,14 @@ return [def (e, f)
     var i = 2
     while i <= 4 e.data[i] += move i += 1 end
   end
-  var d = e.data, noise = d[0], k = math.min(250, e.ix)
+  var d = e.data, noise = d[0], k = math.min(250, e.ix), perlin = e.support
   var sx = 160000 / w, sy = 160000 / h, i = 0
   var y = 0
   while y < h
     var v = d[3] + (y - h/2) * sy
     var x = 0
     while x < w
-      var m = e.support(d[2] + (x - w/2)*sx, v, d[4], true) >> 8
+      var m = perlin(d[2] + (x - w/2)*sx, v, d[4], true) >> 8
       noise[i] = ((noise[i]*(k+1)) >> 8) + ((m*(256-k)) >> 8)
       if !e.call f.set(x, y, pixmat.color(e.palb, (~noise[i]*3) & 255)) end
       i += 1

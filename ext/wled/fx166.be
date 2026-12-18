@@ -5,12 +5,12 @@ return [def (e, f)
   var w = f.width(), h = f.height(), stride = w + 2, n = math.min(w, h)
   var mag = n <= 32 ? 8 : (n < 64 ? 46 : 56), scale = n > 63 ? 2 : (n > 42 ? 3 : 4)
   if !e.call e.data = bytes() e.data.resize(stride * (h + 2)) end
-  var t = e.now / 4, s = e.sx / 4, b = e.data, i = 0
+  var t = e.now / 4, s = e.sx / 4, b = e.data, noise = e.support, i = 0
   var y = 0
   while y <= h + 1
     var x = 0
     while x <= w + 1
-      b[i] = 128 + (e.support(x*s, y*s, t) - 127) / scale
+      b[i] = 128 + (noise(x*s, y*s, t) - 127) / scale
       i += 1
       x += 1
     end

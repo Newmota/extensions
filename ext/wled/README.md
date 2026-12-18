@@ -308,9 +308,9 @@ leaves the strip to the Light.
   `img` decodes JPEG. Copy Segment (77) requires multiple segments. The PS effects
   (15 strip and 16 matrix effects) need WLED's particle simulation, collision handling and
   renderer. The 24 remaining audio-reactive strip effects are also outside this port.
-- The fixed-point Perlin routines run in Berry. Noise 1–3 and Color Clouds may run
-  below the target rate on long strips. The same applies to Soap, Sun Radiation,
-  Rotozoomer and Polar Lights on large matrices.
+- Perlin noise is the firmware's `pixmat.noise`, WLED's `perlin8`/`perlin16`. The effects around
+  it still run in Berry, so Soap, Phased Noise and Color Clouds may run below the target rate on
+  long strips and large matrices.
   Fireworks 1D limits each burst to 127 sparks. Clock and subpixel drawing can differ
   slightly at edges.
 - Arc and Pinwheel sample the nearest radius or corresponding angular sector for each LED.
@@ -344,8 +344,8 @@ leaves the strip to the Light.
 ## Required features
 
 `USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP` (with `USE_WS2812`), `USE_BERRY_GPIO` and
-`USE_BERRY_PERSIST`, and a firmware whose `pixmat` has `palette`, `color`, `fade`, `blur` and
-`remap` and stores RGBW pixels as W R G B, whose `led_strip` has `pixel_count` and `pixel_size`,
+`USE_BERRY_PERSIST`, and a firmware whose `pixmat` has `palette`, `color`, `noise`, `fade`, `blur`
+and `remap` and stores RGBW pixels as W R G B, whose `led_strip` has `pixel_count` and `pixel_size`,
 and whose `newmota` has `add_fast_loop`.
 
 ## Package
@@ -355,7 +355,7 @@ and whose `newmota` has `add_fast_loop`.
 | `wled.be` | Main file: frame loop, palettes, commands, Light handling |
 | `layout.be` | Sets up the output when an effect or its geometry changes: a serpentine `pixmat` view or the lookup table for `remap` |
 | `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
-| `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, fixed-point Perlin noise, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
+| `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, the firmware's Perlin noise as an effect helper, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
 | Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |
 | `effects.txt` | The ported effects, one `<ID> <name>` line each; read by `Fx` and `Wled effects`, not kept in RAM |
 | `palettes.bin` | WLED's palettes 6 to 72: ID, name length, entry count, name, then WLED's gradient entries (position, red, green, blue); written by `tools/wled_palettes.py` from a WLED checkout |
@@ -373,7 +373,7 @@ firmware fonts or LED hardware.
 
 ## Licence
 
-The effects (`fx*.be`, their shared effect modules, `layout.be`, `noise.be`, `sound.be`, `wu.be` and the helpers in `wled.be` that reproduce WLED's `color_from_palette`,
+The effects (`fx*.be`, their shared effect modules, `layout.be`, `sound.be`, `wu.be` and the helpers in `wled.be` that reproduce WLED's `color_from_palette`,
 `fade_out`, `color_wheel` and palette loading) are ported from WLED, which is
 
 > Copyright (c) 2016-present Christian Schwinne and individual WLED contributors

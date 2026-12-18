@@ -7,13 +7,13 @@ return [def (e, f)
   var scale = w > 64 ? math.max(31, 7168 / w) : 310 - (math.max(8, w) - 8)*247/56
   var base = h <= 48 ? 30 : 18, start = w <= 48 ? 128 : 196
   var row = base + e.ix * (scale - base) / 255, speed = start + e.sx * (16 - start) / 255
-  var i = e.step
+  var i = e.step, noise = e.support
   var x = 0
   while x < w
     var y = 0
     while y < h
       i += 1
-      var v = e.support((i & 1) + x*row, y*16 + (i & 15), i / speed)
+      var v = noise((i & 1) + x*row, y*16 + (i & 15), i / speed)
       v = math.max(0, v - ((int(math.abs((h+1)/2 - y)) * height) >> 8))
       f.set(x, y, pixmat.color(e.palb, e.o1 ? 255 - v : v, v))
       y += 1

@@ -9,12 +9,12 @@ return [def (e, f)
   var t = ((e.now * (1 + e.sx)) >> 3) & 0x1FFFFFFF, ht = ((e.now * (1 + e.ix)) >> 3) & 0x1FFFFFFF
   var offset = e.aux0 + e.aux1 + (e.beat88(64) >> 8)
   var cutoff = 12500 + (e.cx3 & 31) * 900
-  var i = 0
+  var i = 0, noise = e.support
   while i < e.len
-    var volume = e.support(e.aux0 + i * (8 + e.cx1) * 64, t, nil, true)
+    var volume = noise(e.aux0 + i * (8 + e.cx1) * 64, t, nil, true)
     var bri = (volume - cutoff) * 255 / (52000 - cutoff)
     bri = bri < 0 ? 0 : (bri > 255 ? 255 : bri)
-    var hue = ((e.support(e.aux1 + i * e.cx2 * 8, ht, nil, true) >> 7) + offset) & 255
+    var hue = ((noise(e.aux1 + i * e.cx2 * 8, ht, nil, true) >> 7) + offset) & 255
     if e.o3 hue = e.sin8(192 + hue / 2) end
     var color = e.pal ? e.cfi(hue, 0, bri) : pixmat.color(nil, hue, bri)
     var light = (color >> 16) + ((color >> 8) & 255) + (color & 255)
