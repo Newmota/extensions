@@ -84,18 +84,22 @@ return [def (e, f)
   if !e.call || e.data[0] != e.cx2
     var face = select_font(e, h)
     var mask = face == nil ? pixmat(3, 5, 0) : pixmat(face.width(), face.height(), 0)
-    e.data = [e.cx2, face, mask, nil, nil, []]
+    e.data = [e.cx2, face, mask, nil, nil, [], nil]
   end
   var d = e.data, mask = d[2]
   if now != d[3] || e.name != d[4]
     d[3] = now d[4] = e.name
+    # The clock ticks every second; the characters change only with the text.
     var text = message(e.name, now), chars = d[5], i = 0
-    chars.clear()
-    while i < size(text)
-      var start = i
-      i += 1
-      while i < size(text) && (string.byte(text[i]) & 192) == 128 i += 1 end
-      chars.push(text[start..i-1])
+    if text != d[6]
+      d[6] = text
+      chars.clear()
+      while i < size(text)
+        var start = i
+        i += 1
+        while i < size(text) && (string.byte(text[i]) & 192) == 128 i += 1 end
+        chars.push(text[start..i-1])
+      end
     end
   end
   var rot = (e.cx3 & 31) * 4 / 31 - 2, swap = rot == 1 || rot == -1

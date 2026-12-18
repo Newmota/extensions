@@ -1,4 +1,4 @@
-#@ extension:{"id":"wled","version":4,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":5,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.
@@ -12,7 +12,7 @@ class Wled
 
   var strip, sbuf, out, frame, len, bpp    # len is the effect's virtual pixel count
   var count, width, height, alternate      # physical LEDs and their rows, as Tasmota's pixmat
-  var mapping, offsets                     # WLED segment options, physical LED -> frame byte offset
+  var mapping, offsets                     # WLED segment options, physical LED -> frame pixel
   var view, dst                            # frame and strip pixmats for a native blit
   var pin, light_pin, period, last, t0, dark  # pin, Light mode, frame period (ms), timing, blanked
   var name                                # segment name, also used by Scrolling Text
@@ -76,36 +76,39 @@ class Wled
   def unload()
     for c: ["Fx", "FxSpeed", "FxIntensity", "FxPalette", "FxColor", "Wled"] newmota.remove_cmd(c) end
     newmota.remove_fast_loop(self.loop_fn)
-    if self.light_pin && size(self.sbuf) != self.count * self.bpp self.open_strip({}) end
-    self.out.clear()
+    # The buffer follows Pixels, which may have changed since the last frame.
+    pixmat(self.sbuf, self.strip.pixel_count(), 1, self.bpp).clear()
     if self.strip.busy() newmota.delay(20) end
     if !self.strip.busy() self.strip.show() end
   end
 
-  # Own pin: settings give count, order and reverse. The Light's pin: they must match the Light.
+  # Own pin: settings give count, order and reverse. The Light's pin: led_strip borrows the
+  # Light's strip with its Pixels count, PixelType order and reverse.
   def open_strip(settings)
-    var n = settings.find("pixels", 30)
+    if self.light_pin
+      self.strip = led_strip(self.pin)
+    else
+      self.strip = led_strip(self.pin, settings.find("pixels", 30), settings.find("order", "GRB"),
+                             settings.find("reverse", false))
+    end
+    self.sbuf = self.strip.buffer()
+    # RGBW pixels are W R G B, so the effects' 0xRRGGBB colours draw with white 0.
+    self.bpp = self.strip.pixel_size()
+    self.lay_out(settings)
+  end
+
+  # Count and rows of the strip; on the Light's pin the rows are Pixels' layout hints.
+  def lay_out(settings)
     var h = settings.find("height", 1)
     var alt = settings.find("alternate", false)
-    var order = settings.find("order", "GRB")
-    var rev = settings.find("reverse", false)
     if self.light_pin
       var p = newmota.cmd("Pixels")
-      n = p["Pixels"]
       h = p.find("PixelsHeight", 1)
       alt = p.find("PixelsAlternate", 0) != 0
-      rev = p["PixelsReverse"] != 0
-      var t = newmota.cmd("PixelType")["PixelType"]
-      order = ["GRB", "GRB", "RGB", "RBG", "BRG", "BGR", "GBR"][t & 7]
-      if t & 8 order = (t & 16) ? "W" + order : order + "W" end
     end
-    self.strip = led_strip(self.pin, n, order, rev)
-    self.sbuf = self.strip.buffer()
-    self.count = n
+    self.count = self.strip.pixel_count()
     self.geometry(h, alt)
-    # RGBW pixels are W R G B, so the effects' 0xRRGGBB colours draw with white 0.
-    self.bpp = size(order) == 4 ? 4 : 3
-    self.out = pixmat(self.sbuf, n, 1, self.bpp)
+    self.out = pixmat(self.sbuf, self.count, 1, self.bpp)
     self.dark = false
   end
 
@@ -130,8 +133,7 @@ class Wled
     if self.light_pin
       lit = self.on && light.get(0, "power")
       b = light.get(0, "bri")
-      # Pixels changed the strip after load: the user reloads the extension to apply it.
-      if size(self.sbuf) != self.count * self.bpp return end
+      if self.strip.pixel_count() != self.count self.reset() end
     end
     var s = self.strip
     if !lit
@@ -158,15 +160,10 @@ class Wled
   end
 
   def render(b)
-    var offsets = self.offsets
-    if offsets == nil
+    if self.offsets == nil
       self.dst.blit(self.view, 0, 0, b)
-      return
-    end
-    var dst = self.out, src = self.frame._buf, step = -self.bpp, i = 0, n = self.count
-    while i < n
-      dst.set(i, 0, src.get(offsets.get(i * 2, 2), step), b)
-      i += 1
+    else
+      self.out.remap(self.frame, self.offsets, b)
     end
   end
 
@@ -223,6 +220,9 @@ class Wled
   end
 
   def reset()
+    # Pixels changed the count, also within a command chain before this frame: the strip buffer
+    # follows it, the layout and effect start over.
+    if self.light_pin && self.strip.pixel_count() != self.count self.lay_out({}) end
     self.call = 0 self.step = 0 self.aux0 = 0 self.aux1 = 0 self.data = nil
     self.offsets = nil
     self.frame = nil

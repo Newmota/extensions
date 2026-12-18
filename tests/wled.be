@@ -26,16 +26,21 @@ class Host
   static def get(i, k) return k == "power" ? true : 255 end
 end
 class Strip
-  var b, reverse, shown
+  var b, reverse, shown, bpp
   def init(pin, n, order, rev)
+    # On the Light's pin (GPIO.WS2812 below) led_strip borrows the Light's strip as it is.
+    if pin == 4 n = Host.pixels["Pixels"] order = "GRB" rev = Host.pixels["PixelsReverse"] != 0 end
+    self.bpp = size(order)
     self.b = bytes()
-    self.b.resize(n * size(order))
+    self.b.resize(n * self.bpp)
     self.reverse = rev
     self.shown = 0
   end
   def buffer() return self.b end
   def busy() return false end
   def show() self.shown += 1 end
+  def pixel_count() return size(self.b) / self.bpp end
+  def pixel_size() return self.bpp end
 end
 class GPIO
   static var WS2812 = 4
@@ -153,18 +158,18 @@ while e.frame.get(x, 0) != 0xFF0000 && x < e.width x += 1 end
 assert(x < e.width)
 tick(e)
 assert(e.frame.get(x, 1) == 0xFF0000 && e.frame.get(x, 0) == 0x00FF00)
-# Pixels is read once at load; a later change is left alone until the extension reloads.
+# Pixels is read at load and again when the count changes, which the strip buffer follows; a
+# layout change alone waits for the extension to reload.
 Host.pixels["PixelsHeight"] = 4
+tick(e)
 e.cmd_wled("info", nil)
 assert(Host.reply["leds"]["matrix"]["h"] == 3)
 Host.pixels["Pixels"] = 11
+Host.pixels["PixelsHeight"] = 3
 var shown = e.strip.shown
 e.sbuf.resize(33)
 tick(e)
-assert(e.strip.shown == shown && e.count == 12)
-Host.pixels["PixelsHeight"] = 3
-e = Engine({})
-assert(e.count == 11 && e.offsets != nil)
+assert(e.strip.shown == shown + 1 && e.count == 11 && e.offsets != nil)
 check(e, [1,2,3,4,8,7,6,5,9,10,11])
 
 Persistent.wled = nil
@@ -239,8 +244,7 @@ for shape: [[11,3], [12,3], [5,4], [4,2], [9,3], [32,5], [512,511], [512,16], [5
         assert(opts == 0 && mode == 0 && test.count == test.width * test.height)
       else
         for i: 0 .. test.count - 1
-          var off = test.offsets.get(i * 2, 2)
-          assert(off >= 0 && off < test.len * test.bpp && off % test.bpp == 0)
+          assert(test.offsets.get(i * 2, 2) < test.len)
         end
       end
       for i: 0 .. test.count - 1 assert(test.out.get(i, 0) != 0) end
@@ -349,5 +353,19 @@ Spectrum.running = true
 Spectrum.db = []
 bands = panel.support(panel)
 assert(bands[0] == panel.beatsin8(120, 0, 255))
+
+# A command chain may change Pixels and select an effect before the next frame: the effect
+# starts on the new geometry, which the strip buffer already follows.
+Persistent.wled = nil
+Host.pixels = {"Pixels": 256, "PixelsHeight": 16, "PixelsAlternate": 1, "PixelsReverse": 0}
+var chain = Engine({})
+assert(chain.width == 16 && chain.height == 16 && chain.offsets == nil)
+Host.pixels["Pixels"] = 128 Host.pixels["PixelsHeight"] = 8
+chain.sbuf.resize(128 * 3)
+chain.cmd_fx("0")
+assert(chain.count == 128 && chain.width == 16 && chain.height == 8 && chain.offsets == nil)
+shown = chain.strip.shown
+tick(chain)
+assert(chain.strip.shown == shown + 1 && chain.out.get(127, 0) == chain.col[0])
 
 print("WLED geometry, output and", size(EFFECTS) / 2, "effects passed")

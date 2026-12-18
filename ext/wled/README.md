@@ -8,7 +8,7 @@ The extension targets 42 frames per second. Each effect draws into a `pixmat`. O
 on a full matrix without segment options or a 1D mapping, a native `blit` copies the frame with
 brightness applied, on a matrix into a serpentine `pixmat` over the strip buffer. Transformed
 layouts, 1D mappings onto a matrix and a short last row use a lookup table of two bytes per
-physical LED and a Berry loop for output. Actual frame
+physical LED, which the native `remap` follows with brightness applied. Actual frame
 rate depends on the processor, LED count and effect. The driver sends frames only when idle.
 
 ## Effects
@@ -221,8 +221,9 @@ last row then starts at the right edge. The missing cells of a short last row ha
 The strip driver applies `PixelsReverse` to the whole strip. A panel wired in columns takes
 its columns as rows, for example `Pixels 256,0,32,1` for 32 columns of 8 LEDs, and
 `Wled {"tp":true}` draws the effects 32 wide.
-The extension reads `Pixels` once, when it starts. After a layout change, run `ExtStop wled`
-and `ExtStart wled` or restart; until then a changed count leaves the strip untouched.
+The extension reads `Pixels` when it starts and again when the LED count changes; the effect
+then starts over on the new layout. After a change of height or alternate alone, run
+`ExtStop wled` and `ExtStart wled` or restart.
 
 The following [WLED segment options](https://kno.wled.ge/interfaces/json-api/) change how
 the effect draws without changing the wiring.
@@ -343,16 +344,16 @@ leaves the strip to the Light.
 ## Required features
 
 `USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP` (with `USE_WS2812`), `USE_BERRY_GPIO` and
-`USE_BERRY_PERSIST`, and a firmware whose `pixmat` has `palette`, `color`, `fade` and `blur` and
-stores RGBW pixels as W R G B, and whose `newmota` has `add_fast_loop` (Newmota `ee563f48` or
-later).
+`USE_BERRY_PERSIST`, and a firmware whose `pixmat` has `palette`, `color`, `fade`, `blur` and
+`remap` and stores RGBW pixels as W R G B, whose `led_strip` has `pixel_count` and `pixel_size`,
+and whose `newmota` has `add_fast_loop`.
 
 ## Package
 
 | Member | Content |
 | --- | --- |
 | `wled.be` | Main file: frame loop, palettes, commands, Light handling |
-| `layout.be` | Sets up the output when an effect or its geometry changes: a serpentine `pixmat` view or the lookup table |
+| `layout.be` | Sets up the output when an effect or its geometry changes: a serpentine `pixmat` view or the lookup table for `remap` |
 | `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
 | `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, fixed-point Perlin noise, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
 | Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |

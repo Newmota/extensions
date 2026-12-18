@@ -32,8 +32,8 @@ return def (e)
     return
   end
 
-  # Otherwise every LED reads its pixel through a table; an odd short last row is
-  # reversed as in that pixmat and starts at the right edge.
+  # Otherwise every LED reads its frame pixel through a table, which pixmat.remap() follows
+  # natively; an odd short last row is reversed as in that pixmat and starts at the right edge.
   var offsets = bytes()
   offsets.resize(e.count * 2)
   var i = 0
@@ -57,7 +57,7 @@ return def (e)
       if angle < 0 angle += 6.2831853 end
       j = int(angle * n / 6.2831853) % n
     end
-    offsets.set(i * 2, j * e.bpp, 2)
+    offsets.set(i * 2, j, 2)
     i += 1
   end
   e.offsets = offsets
