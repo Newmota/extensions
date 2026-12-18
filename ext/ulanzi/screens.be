@@ -1,167 +1,148 @@
-# Matrix controller and screens of the Ulanzi extension, run with
-# compile("/ext/ulanzi.next/screens.be", "file", true)(), so nothing here becomes a global.
-# Port of berry/MatrixController.be and the screen files from
+# Screens of the Ulanzi extension, run with compile("/ext/ulanzi.next/screens.be", "file", true),
+# so nothing here becomes a global. The chunk returns a function that builds the screen objects
+# once; the screen manager keeps them.
+# Port of the screen files and the text drawing of berry/MatrixController.be from
 # https://github.com/Staars/ulanzi-tc001-tasmota (MIT, see README.md).
-
-# The 32x8 matrix: a pixmat on the LED strip's buffer, or an offscreen pixmat without a pin.
-class MatrixController
-  var strip, matrix
-  var fonts, font, font_width
-  var row_size, col_size
-  var dirty
-
-  def init(w, h, fonts, pin, order, rev)
-    self.col_size = w
-    self.row_size = h
-    self.fonts = fonts
-    if pin != nil
-      self.strip = led_strip(pin, w * h, order, rev)
-      self.matrix = pixmat(self.strip.buffer(), w, h, 3, true) # serpentine
-    else
-      self.matrix = pixmat(w, h, 3, true)
-    end
-    self.change_font('MatrixDisplay3x5')
-    self.clear()
-  end
-
-  def clear()
-    self.matrix.clear(0)
-  end
-
-  # Sends the frame; while the strip still sends the previous one, flush() sends it later.
-  def draw()
-    if self.strip == nil return end
-    if self.strip.busy()
-      self.dirty = true
-      return
-    end
-    self.dirty = false
-    self.strip.show()
-  end
-
-  def flush()
-    if self.dirty self.draw() end
-  end
-
-  def change_font(font_key)
-    self.font = self.fonts[font_key]
-    self.font_width = self.font['width']
-  end
-
-  def set_matrix_pixel_color(x, y, color, brightness)
-    self.matrix.set(x, y, color, brightness)
-  end
-
-  # The color scaled by brightness, as the source's blit(glyph, x, y, brightness, color) does.
-  def dim(color, brightness)
-    var r = ((color >> 16) & 0xFF) * brightness / 255
-    var g = ((color >> 8) & 0xFF) * brightness / 255
-    var b = (color & 0xFF) * brightness / 255
-    return (r << 16) | (g << 8) | b
-  end
-
-  def print_char(char, x, y, collapse, color, brightness)
-    import string
-    if char == " "
-      return self.font_width - 2
-    end
-    var index = string.find(self.font['chars'], char)
-    if index < 0
-      print("Font does not contain char: ", char)
-      return 0
-    end
-    var height = self.font['height']
-    var glyphs = self.font['glyphs']
-    var at = index * (height + 2)
-    var bits = glyphs[at + 2 .. at + 1 + height]
-    self.matrix.blit(bits, 8, height, x, y + glyphs[at + 1], self.dim(color, brightness))
-    return collapse ? glyphs[at] + 1 : self.font_width
-  end
-
-  def print_string(string, x, y, collapse, color, brightness)
-    var char_offset = 0
-    for i: 0..(size(string) - 1)
-      if x + char_offset > 1 - self.font_width
-        char_offset += self.print_char(string[i], x + char_offset, y, collapse, color, brightness)
-      end
-    end
-  end
-end
+#
+# render(m) draws into m, the manager's frame or, before a slide, its offscreen frame, at full
+# colour; the manager applies the brightness when it sends the frame.
 
 class BaseScreen
+  static var FRAME = 192 # bytes of one 8x8 RGB frame
   var screenManager
-  var matrixController, offscreenController
+  var font
   var duration
+  var auto  # the next screen in auto mode
+  var image # the package member of the screen's 8x8 image, or nil
+  var img   # the image's current frame, only while the screen is shown
+  var file  # the open member while an image of several frames is shown
 
-  def init(screenManager)
+  def init(screenManager, font)
     self.screenManager = screenManager
-    self.matrixController = screenManager.matrixController
-    self.offscreenController = screenManager.offscreenController
+    self.font = screenManager.fonts[font]
     self.duration = 10 # seconds until the auto change
+  end
+
+  # The manager calls enter() when the screen is shown and leave() when it goes. enter() reads
+  # the image's first frame; a file of several frames stays open and next_frame() reads one
+  # frame after the other, so no image is held while its screen is not shown.
+  def enter()
+    if self.image != nil
+      var f = open(self.screenManager.PKG + self.image, "r")
+      self.img = pixmat(f.readbytes(self.FRAME), 8, 8, 3)
+      if f.size() > self.FRAME
+        self.file = f
+      else
+        f.close()
+      end
+    end
+    self.activate()
+  end
+
+  def leave()
+    if self.file != nil
+      self.file.close()
+      self.file = nil
+    end
+    self.img = nil
+  end
+
+  # Reads the next frame into img, after the last one the first again.
+  def next_frame()
+    var f = self.file
+    if f.tell() == f.size() f.seek(0) end # a Tamp member restarts its stream
+    self.img._buf = f.readbytes(self.FRAME)
+  end
+
+  # Called by enter(); resets what the source's new screen object reset.
+  def activate()
+  end
+
+  def handleActionButton()
   end
 
   def loop()
   end
 
-  def render(segue)
+  def render(m)
+    m.clear()
+    self.paint(m)
+  end
+
+  def paint(m)
+  end
+
+  def print_char(m, char, x, y, collapse, color)
+    import string
+    var font = self.font
+    if char == " "
+      return font['width'] - 2
+    end
+    var index = string.find(font['chars'], char)
+    if index < 0
+      return 0
+    end
+    var height = font['height']
+    var glyphs = font['glyphs']
+    var at = index * (height + 2)
+    m.blit(glyphs[at + 2 .. at + 1 + height], 8, height, x, y + glyphs[at + 1], color)
+    return collapse ? glyphs[at] + 1 : font['width']
+  end
+
+  def print_string(m, string, x, y, collapse, color)
+    var char_offset = 0
+    var width = self.font['width']
+    for i: 0..(size(string) - 1)
+      if x + char_offset > 1 - width
+        char_offset += self.print_char(m, string[i], x + char_offset, y, collapse, color)
+      end
+    end
   end
 end
 
 class StartScreen : BaseScreen
-  var img_matrix
-
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
-    self.img_matrix = self.screenManager.load_image("Tasmota.bin", 8, 8, 3)
+    super(self).init(screenManager, 'MatrixDisplay3x5')
+    self.image = "Tasmota.bin"
   end
 
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
-    screen.matrix.blit(self.img_matrix, 0, 0, self.screenManager.brightness)
-    screen.print_string("...boot!", 9, 2, true, 0x444444, self.screenManager.brightness)
+  def paint(m)
+    m.blit(self.img, 0, 0)
+    self.print_string(m, "...boot!", 9, 2, true, 0x444444)
   end
 end
 
 class CalendarScreen : BaseScreen
-  var img_matrix
-  static var isAuto = true
-
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
-    self.img_matrix = self.screenManager.load_image("cal.bin", 8, 8, 3)
+    super(self).init(screenManager, 'MatrixDisplay3x5')
+    self.auto = true
+    self.image = "cal.bin"
   end
 
-  def showImg(screen)
-    screen.matrix.blit(self.img_matrix, 0, 0, self.screenManager.brightness)
-    screen.matrix.blit(self.img_matrix, 1, 0, self.screenManager.brightness) # one pixel wider
+  def showImg(m)
+    m.blit(self.img, 0, 0)
+    m.blit(self.img, 1, 0) # one pixel wider
   end
 
-  def drawBars(screen)
+  def drawBars(m)
     var wd = newmota.time_dump(newmota.rtc()["local"])["weekday"]
+    var color = self.screenManager.color
     var i = 10
     var day = 0
     while i < 30
-      var color = day == wd ? self.screenManager.color : (self.screenManager.color / 5)
-      screen.matrix.set(i, 7, color, self.screenManager.brightness)
-      screen.matrix.set(i + 1, 7, color, self.screenManager.brightness)
+      m.fill(day == wd ? color : color / 5, i, 7, 2, 1)
       i += 3
       day += 1
     end
   end
 
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
-    self.showImg(screen)
-    self.drawBars(screen)
+  def paint(m)
+    self.showImg(m)
+    self.drawBars(m)
     var rtc = newmota.rtc()
-    screen.print_string(newmota.strftime('%d', rtc['local']), 1, 2, true, 0x101010,
-                        self.screenManager.brightness)
-    screen.print_string(newmota.strftime('%H:%M', rtc['local']), 12, 1, true,
-                        self.screenManager.color, self.screenManager.brightness)
+    self.print_string(m, newmota.strftime('%d', rtc['local']), 1, 2, true, 0x101010)
+    self.print_string(m, newmota.strftime('%H:%M', rtc['local']), 12, 1, true,
+                      self.screenManager.color)
   end
 end
 
@@ -169,8 +150,10 @@ class BatteryScreen : BaseScreen
   var showVoltage
 
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
+    super(self).init(screenManager, 'MatrixDisplay3x5')
+  end
+
+  def activate()
     self.showVoltage = false
   end
 
@@ -178,10 +161,8 @@ class BatteryScreen : BaseScreen
     self.showVoltage = !self.showVoltage
   end
 
-  def render(segue)
+  def paint(m)
     import ULP
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
     var value = ULP.get_mem(33)
     var x_offset = 2
     var bat_str
@@ -196,8 +177,7 @@ class BatteryScreen : BaseScreen
       value = int(((value - min) * 100) / (max - min))
       bat_str = 'BAT' + format("%3d", value) + "%"
     end
-    screen.print_string(bat_str, x_offset, 2, true, self.screenManager.color,
-                        self.screenManager.brightness)
+    self.print_string(m, bat_str, x_offset, 2, true, self.screenManager.color)
   end
 end
 
@@ -205,8 +185,10 @@ class BasicScreen : BaseScreen
   var showSecondsDots
 
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('TinyUnicode')
+    super(self).init(screenManager, 'TinyUnicode')
+  end
+
+  def activate()
     self.showSecondsDots = false
   end
 
@@ -214,56 +196,17 @@ class BasicScreen : BaseScreen
     self.showSecondsDots = !self.showSecondsDots
   end
 
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
+  def paint(m)
     var rtc = newmota.rtc()
-    screen.print_string(newmota.strftime('%H:%M', rtc['local']), 1, 0, false,
-                        self.screenManager.color, self.screenManager.brightness)
+    var color = self.screenManager.color
+    self.print_string(m, newmota.strftime('%H:%M', rtc['local']), 1, 0, false, color)
     if !self.showSecondsDots return end
     var current_seconds = newmota.time_dump(rtc['local'])['sec']
-    var seconds_brightness = self.screenManager.brightness >> 1
-    var color = self.screenManager.color
-    if current_seconds >= 12 screen.set_matrix_pixel_color(0, 0, color, seconds_brightness) end
-    if current_seconds >= 24 screen.set_matrix_pixel_color(31, 0, color, seconds_brightness) end
-    if current_seconds >= 36 screen.set_matrix_pixel_color(31, 7, color, seconds_brightness) end
-    if current_seconds >= 48 screen.set_matrix_pixel_color(0, 7, color, seconds_brightness) end
-  end
-end
-
-class WeatherScreen : BaseScreen
-  var frames, img_idx
-  static var isAuto = true
-
-  def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
-    self.frames = self.screenManager.load_anim("weather.bin", 8, 8, 3)
-    self.img_idx = 0
-  end
-
-  def loop()
-    self.img_idx += 1
-    if self.img_idx >= size(self.frames) self.img_idx = 0 end
-    self.showImg(self.matrixController)
-    self.matrixController.draw()
-  end
-
-  def showImg(screen)
-    screen.matrix.blit(self.frames[self.img_idx], 0, 0, self.screenManager.brightness)
-  end
-
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
-    self.showImg(screen)
-    var weather = self.screenManager.weather
-    if weather == nil return end # not fetched yet
-    var temperature = weather['current']['temperature_2m']
-    var x_offset = 10
-    if temperature < 10 x_offset += 4 end
-    screen.print_string(format("%.1f`C", temperature), x_offset, 2, true,
-                        self.screenManager.color, self.screenManager.brightness)
+    # Half the brightness of the digits, as in the source.
+    if current_seconds >= 12 m.set(0, 0, color, 128) end
+    if current_seconds >= 24 m.set(31, 0, color, 128) end
+    if current_seconds >= 36 m.set(31, 7, color, 128) end
+    if current_seconds >= 48 m.set(0, 7, color, 128) end
   end
 end
 
@@ -274,8 +217,10 @@ class NetScreen : BaseScreen
   var modeIdx, page, displayTimeCounter
 
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
+    super(self).init(screenManager, 'MatrixDisplay3x5')
+  end
+
+  def activate()
     self.modeIdx = 0
     self.page = 0
     self.displayTimeCounter = 0
@@ -298,24 +243,20 @@ class NetScreen : BaseScreen
     return output
   end
 
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
+  def paint(m)
     var x_offset = 1
     var wifi_str
     var _pageSize = self.pageSize
     var mode = self.modes[self.modeIdx]
-    # newmota.wifi() has the IP only while connected; the signal and the MAC come from Status.
-    var ip = newmota.wifi().find("ip")
+    var ip = newmota.wifi("ip") # only while connected
     if ip != nil
       if mode == "ip"
         wifi_str = ip
       elif mode == "rssi"
         x_offset += 3
-        var wifi = newmota.cmd("Status 11").find("StatusSTS", {}).find("Wifi", {})
-        wifi_str = str(wifi.find("Signal", "?")) + " dBm"
+        wifi_str = str(newmota.wifi("rssi")) + " dBm"
       else
-        wifi_str = newmota.cmd("Status 5").find("StatusNET", {}).find("Mac", "???")
+        wifi_str = newmota.wifi("mac")
         _pageSize += 1
       end
     else
@@ -335,96 +276,117 @@ class NetScreen : BaseScreen
       self.page = 0
       self.displayTimeCounter = 0
     end
-    screen.print_string(wifi_str, x_offset, 2, true, self.screenManager.color,
-                        self.screenManager.brightness)
+    self.print_string(m, wifi_str, x_offset, 2, true, self.screenManager.color)
   end
 end
 
+# An 8x8 image with a label beside it. A file of several 8x8 frames one after the other
+# animates, one frame per loop step; a still image is drawn when the screen is shown and again
+# only when the label changes.
 class ImgScreen : BaseScreen
-  var frames, img_idx
-  static var isAuto = true
+  var label, x # label(self) returns the text or nil and may move x
+  var shown, painted
 
-  def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('MatrixDisplay3x5')
-    self.frames = self.screenManager.load_anim("red_eye.bin", 8, 8, 3)
-    self.img_idx = 0
+  def init(screenManager, image, x, label)
+    super(self).init(screenManager, 'MatrixDisplay3x5')
+    self.auto = true
+    self.image = image
+    self.x = x
+    self.label = label
+  end
+
+  def activate()
+    self.painted = false
   end
 
   def loop()
-    self.img_idx += 1
-    if self.img_idx >= size(self.frames) self.img_idx = 0 end
-    self.showImg(self.matrixController)
-    self.matrixController.draw()
+    if self.file == nil return end
+    self.next_frame()
+    self.showImg(self.screenManager.frame)
+    self.screenManager.draw()
   end
 
-  def showImg(screen)
-    screen.matrix.blit(self.frames[self.img_idx], 0, 0, self.screenManager.brightness)
+  def showImg(m)
+    m.blit(self.img, 0, 0)
   end
 
-  def render(segue)
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
-    self.showImg(screen)
-    screen.print_string(newmota.strftime('%H:%M', newmota.rtc()['local']), 12, 2, true,
-                        self.screenManager.color, self.screenManager.brightness)
+  def render(m)
+    var text = self.label(self)
+    if self.painted && text == self.shown return end
+    self.painted = true
+    self.shown = text
+    m.clear()
+    self.showImg(m)
+    if text != nil
+      self.print_string(m, text, self.x, 2, true, self.screenManager.color)
+    end
   end
 end
 
 class AlertScreen : BaseScreen
   var textPosition, text
   var scrollsLeft
-  var img_matrix
   var can_render
 
   def init(screenManager)
-    super(self).init(screenManager)
-    self.screenManager.change_font('TinyUnicode')
+    super(self).init(screenManager, 'TinyUnicode')
+    self.duration = 20
+    self.image = "caution.bin"
+  end
+
+  def activate()
     self.textPosition = 0
     self.text = " >> Demo alert !! >>"
-    self.duration = 20
-    self.img_matrix = self.screenManager.load_image("caution.bin", 8, 8, 3)
     self.can_render = true
   end
 
   def loop()
     if self.can_render return end
-    self.offscreenController.matrix.scroll(1)
-    self.matrixController.matrix.scroll(1, self.offscreenController.matrix)
-    self.matrixController.draw()
+    var mgr = self.screenManager
+    mgr.off.scroll(1)
+    mgr.frame.scroll(1, mgr.off)
+    mgr.draw()
     self.scrollsLeft -= 1
     if self.scrollsLeft > 0 return end
     self.nextChar()
   end
 
-  def showImg(screen)
-    screen.matrix.blit(self.img_matrix, 0, 0, self.screenManager.brightness)
-    screen.matrix.blit(self.img_matrix, 12, 0, self.screenManager.brightness)
+  def showImg(m)
+    m.blit(self.img, 0, 0)
+    m.blit(self.img, 12, 0)
   end
 
   def nextChar()
-    self.offscreenController.clear()
-    self.scrollsLeft = self.offscreenController.print_char(
-      self.text[self.textPosition], 0, 0, true,
-      self.screenManager.color, self.screenManager.brightness
-    ) + 1
+    var off = self.screenManager.off
+    off.clear()
+    self.scrollsLeft = self.print_char(off, self.text[self.textPosition], 0, 0, true,
+                                       self.screenManager.color) + 1
     self.textPosition += 1
     if self.textPosition == (size(self.text) - 1) self.textPosition = 0 end
   end
 
-  def render(segue)
+  def render(m)
     if !self.can_render return end
-    var screen = segue ? self.offscreenController : self.matrixController
-    screen.clear()
-    self.showImg(screen)
+    m.clear()
+    self.showImg(m)
     self.scrollsLeft = 8
     self.can_render = false
   end
 end
 
-return {
-  "matrix": MatrixController,
-  # In the source's order; StartScreen is shown once, AlertScreen only on an alert.
-  "screens": [StartScreen, CalendarScreen, BatteryScreen, BasicScreen, WeatherScreen,
-              NetScreen, ImgScreen, AlertScreen],
-}
+# In the source's order; StartScreen is shown once, AlertScreen only on an alert.
+return def (mgr)
+  return [
+    StartScreen(mgr), CalendarScreen(mgr), BatteryScreen(mgr), BasicScreen(mgr),
+    ImgScreen(mgr, "weather.bin", 10, def (s)
+      var weather = mgr.weather
+      if weather == nil return nil end # not fetched yet
+      var temperature = weather['current']['temperature_2m']
+      s.x = temperature < 10 ? 14 : 10
+      return format("%.1f`C", temperature)
+    end),
+    NetScreen(mgr),
+    ImgScreen(mgr, "red_eye.bin", 12, / s -> newmota.strftime('%H:%M', newmota.rtc()['local'])),
+    AlertScreen(mgr),
+  ]
+end

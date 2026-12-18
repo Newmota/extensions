@@ -20,7 +20,8 @@ screen. A screen changes with a vertical slide.
 In auto mode, which is on after a start, the screen changes every 10 s, and both buttons go to the
 next of the calendar, weather and animation screens, as in the source.
 
-The brightness follows the light sensor. The weather is the current temperature from
+The brightness follows the light sensor; it applies when a frame is sent, so screens draw at full
+colour. The weather is the current temperature from
 [Open-Meteo](https://open-meteo.com) at the device's `Latitude` and `Longitude`, fetched once
 20 s after the start, as in the source.
 
@@ -37,10 +38,11 @@ Template {"NAME":"Ulanzi TC001","GPIO":[0,0,0,0,0,0,0,0,0,0,34,480,0,0,0,0,0,640
 Pixels 256
 ```
 
-The matrix is drawn on the strip of the `WS2812` Light, which needs `Pixels 256`; its order and
-reverse come from `PixelType` and `PixelsReverse`. The Light draws its own frames over the
-clock when it changes, so keep it off or at `Scheme 14`. Without a `WS2812` pin in the template
-the extension drives GPIO32 itself.
+The matrix is drawn on the strip of the `WS2812` Light: `led_strip` borrows it with the Light's
+count, order and reverse (`Pixels`, `PixelType`, `PixelsReverse`). It needs `Pixels 256` and an
+RGB `PixelType`, else the start fails. The Light draws its own frames over the clock when it
+changes, so keep it off or at `Scheme 14`. Without a `WS2812` pin in the template the extension
+drives GPIO32 itself, as a 256-pixel GRB strip.
 
 ## Settings
 
@@ -57,8 +59,8 @@ the extension drives GPIO32 itself.
 
 ## Required features
 
-`USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP`, `USE_BERRY_ULP`, `USE_TIME`, `USE_TIMERS`
-(`Latitude`, `Longitude`) and `USE_BERRY_WEBCLIENT`; `USE_MQTT` for `alert_topic`.
+`USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP`, `USE_BERRY_GPIO`, `USE_BERRY_ULP`, `USE_TIME`,
+`USE_TIMERS` (`Latitude`, `Longitude`) and `USE_BERRY_WEBCLIENT`; `USE_MQTT` for `alert_topic`.
 `USE_BERRY_ULP` is on in no profile, so the TC001 needs a personal build with it.
 
 ## Package
@@ -77,18 +79,29 @@ Upload `ulanzi.next` to `/ext/`, then `ExtStart ulanzi`.
 
 | Member | Content |
 | --- | --- |
-| `ulanzi.be` | Main file: screen manager, ULP, buttons, weather |
-| `screens.be` | Matrix controller and the screens, run with `compile(..., "file", true)` |
+| `ulanzi.be` | Main file: screen manager, frames and strip output, ULP, buttons, weather |
+| `screens.be` | The screens and their text drawing, run with `compile(..., "file", true)` |
 | `fonts.be` | The source's 3x5 and TinyUnicode fonts as packed glyph rows |
-| `*.bin` | 8x8 RGB images; `red_eye.bin` holds 42 frames |
+| `*.bin` | 8x8 RGB images of 192 bytes a frame; `red_eye.bin` holds 42 frames one after the other |
 
 ## Differences from the source
 
-- The matrix is a `led_strip` with a `pixmat` on its buffer instead of `Leds`.
+- The matrix is a `led_strip` with a `pixmat` on its buffer instead of `Leds`. Screens draw into
+  a full-colour 32x8 frame; sending it scales it by the brightness into the strip buffer.
+- The screens are created once at the start and kept. What the source's new screen object reset
+  on each visit is reset when the screen is shown: battery in %, clock without second dots,
+  network on RSSI, animation at its first frame, alert on the demo text.
+- A screen reads its image from the package when it is shown and drops it when it goes. An
+  image of several frames, as `red_eye.bin`, stays open while its screen is shown and is read
+  one frame per 50 ms step, from the start again after the last frame. So only one frame and
+  the open member's 1 KiB Tamp window are in RAM, whatever the number and length of the
+  animations. A one-frame image, as `weather.bin`, is drawn when the screen appears and when
+  its text changes instead of 20 times a second. The weather and animation screens are one
+  class.
 - The weather is fetched over HTTP: Newmota's HTTPS client needs a pinned certificate.
-- The RSSI and the MAC come from `Status 11` and `Status 5`; `newmota.wifi()` has the IP only.
 - The ADC width is ESP-IDF 5's 12, the source's branch for Arduino core 3.
-- Debug prints are left out. Previous from the start screen goes to the calendar.
+- Debug prints are left out, also for a character the font lacks. Previous from the start screen
+  goes to the calendar.
 - The unused temperature screen and the separate `anim/` demos are not part of the port.
 
 `unload()` removes the weather timer and the alert subscription and blanks the matrix. The ULP
