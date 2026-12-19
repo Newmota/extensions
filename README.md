@@ -31,6 +31,9 @@ Every push to `main` checks and packs all extensions and publishes them, with an
 
 To build locally: `python3 tools/build.py <Newmota checkout>`, output in `dist/`.
 
+To run the scripts in `tests/`: `python3 tools/test.py <Newmota checkout>`. It needs a C and a C++
+compiler and builds a host Berry with the checkout's native `pixmat`.
+
 ## Install
 
 Upload `<id>.be` or `<id>.next` to `/ext/` with the file browser, then run `ExtStart <id>` or

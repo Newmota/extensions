@@ -367,10 +367,9 @@ and whose `newmota` has `add_fast_loop`.
 
 ## Host check
 
-From the repository root run `berry tests/wled.be` with a host Berry interpreter built
-with Newmota's native `pixmat`, file support, `global`, `introspect`, `json`, `math` and
-`string`. The test substitutes the strip and firmware services, checks layout, commands,
-brightness and resizing, compares the native matrix blit with the row order on RGB and RGBW
+From the repository root run `python3 tools/test.py <Newmota checkout>`. It builds a host Berry
+with Newmota's native `pixmat` and runs `tests/wled.be`. The test substitutes
+the strip and firmware services, checks layout, commands, brightness and resizing, compares the native matrix blit with the row order on RGB and RGBW
 strips, and exercises every effect. Additional cases check Perlin samples
 against WLED, a Game Of Life oscillator, the clock and text, spectrum input, command
 pagination, mirrored RGBW panels and the recovery from effects that fail to load or run. It does not test device timing, physical audio input,
