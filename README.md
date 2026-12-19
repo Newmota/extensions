@@ -19,8 +19,10 @@ The main file starts with the manifest and the required features:
 
 - `id` equals the folder and file name.
 - `version` is an integer; raise it with every change.
-- An extension with one file can be installed as `/ext/<id>.be`. One with more files is packed
-  into `/ext/<id>.next` with `tools/newmota/ext_pack.py` from the Newmota repository.
+- Every extension is packed into one file, `<id>.next`, also when it has only its main file, with
+  `tools/newmota/ext_pack.py` from the Newmota repository.
+- Settings are the map `persist.<id>_settings`, which the extension reads in `init()`. State that
+  the extension saves itself goes into another `persist` entry.
 
 ## Download
 
@@ -36,8 +38,8 @@ compiler and builds a host Berry with the checkout's native `pixmat`.
 
 ## Install
 
-Upload `<id>.be` or `<id>.next` to `/ext/` with the file browser, then run `ExtStart <id>` or
-restart. Settings go into `/ext/<id>.json`.
+Upload `<id>.next` to `/` with the file browser, then run `ExtStart <id>` or restart. The
+extension's README gives the command line for its settings, if it has any.
 
 ## Licence
 

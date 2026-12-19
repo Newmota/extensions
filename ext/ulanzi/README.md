@@ -46,21 +46,25 @@ drives GPIO32 itself, as a 256-pixel GRB strip.
 
 ## Settings
 
-`/ext/ulanzi.json`, optional:
+Optional, saved at once in `/_persist.json`. The line replaces all of them; a key left out takes
+its default:
+
+```text
+Br import persist persist.ulanzi_settings={"alert_topic":"ulanzi_alert"} persist.save()
+ExtStop ulanzi
+ExtStart ulanzi
+```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `pin` | the `WS2812` pin, else `32` | GPIO of the matrix |
 | `alert_topic` | none | MQTT topic; each message scrolls its text on the alert screen |
 
-```json
-{"alert_topic": "ulanzi_alert"}
-```
-
 ## Required features
 
-`USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP`, `USE_BERRY_GPIO`, `USE_BERRY_ULP`, `USE_TIME`,
-`USE_TIMERS` (`Latitude`, `Longitude`) and `USE_BERRY_WEBCLIENT`; `USE_MQTT` for `alert_topic`.
+`USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP`, `USE_BERRY_GPIO`, `USE_BERRY_PERSIST`,
+`USE_BERRY_ULP`, `USE_TIME`, `USE_TIMERS` (`Latitude`, `Longitude`) and `USE_BERRY_WEBCLIENT`;
+`USE_MQTT` for `alert_topic`.
 `USE_BERRY_ULP` is on in no profile, so the TC001 needs a personal build with it.
 
 ## Package
@@ -75,7 +79,7 @@ PYTHONPATH=tools python3 -m newmota.ext_pack ulanzi.next \
   ../newmota_extensions/ext/ulanzi/red_eye.bin ../newmota_extensions/ext/ulanzi/weather.bin
 ```
 
-Upload `ulanzi.next` to `/ext/`, then `ExtStart ulanzi`.
+Upload `ulanzi.next` to `/`, then `ExtStart ulanzi`.
 
 | Member | Content |
 | --- | --- |

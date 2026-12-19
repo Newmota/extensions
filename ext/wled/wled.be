@@ -1,10 +1,10 @@
-#@ extension:{"id":"wled","version":7,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":8,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.
 
 class Wled
-  static var PKG = "/ext/wled.next/"
+  static var PKG = "/wled.next/"
   # effects.txt lists the ported effects, one "<ID> <name>" line each, read on demand.
   # Each fx<ID>.be is compiled when selected.
   # Full-saturation hue wheel as a gradient, piecewise linear between six hues.
@@ -24,12 +24,14 @@ class Wled
   var randt, s8                            # random palette change time, sin8 table
   var loop_fn
 
-  def init(settings)
+  def init()
     import gpio
     import persist
+    # Set by the user, apart from the state that changed() saves as persist.wled.
+    var settings = persist.find("wled_settings", {})
     var lp = gpio.pin(gpio.WS2812)
     var pin = settings.find("pin", lp)
-    if pin == nil || pin < 0 raise "value_error", "wled: no pin; set pin in /ext/wled.json" end
+    if pin == nil || pin < 0 raise "value_error", "wled: no pin; set pin in persist.wled_settings" end
     self.pin = pin
     self.light_pin = (pin == lp)
     self.period = 1000 / settings.find("fps", 42)

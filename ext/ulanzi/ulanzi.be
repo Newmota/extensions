@@ -1,11 +1,11 @@
-#@ extension:{"id":"ulanzi","version":2,"api":1,"class":"Ulanzi"}
-#@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_ULP,USE_TIME,USE_TIMERS,USE_BERRY_WEBCLIENT
+#@ extension:{"id":"ulanzi","version":3,"api":1,"class":"Ulanzi"}
+#@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST,USE_BERRY_ULP,USE_TIME,USE_TIMERS,USE_BERRY_WEBCLIENT
 # Ulanzi TC001 clock: screens on the 32x8 matrix, three buttons, light sensor and battery.
 # Port of berry/ScreenManager.be and autoexec.be from
 # https://github.com/Staars/ulanzi-tc001-tasmota (MIT, see README.md).
 
 class Ulanzi
-  static var PKG = "/ext/ulanzi.next/"
+  static var PKG = "/ulanzi.next/"
   static var WEATHER = "ulanzi_weather"
   # The source's ULP-FSM program. Every 50 ms it stores the battery ADC (ADC1 channel 6, GPIO34)
   # in word 33, the light sensor (channel 7, GPIO35) in word 34, and the RTC inputs of the buttons
@@ -23,7 +23,9 @@ class Ulanzi
   var changeCounter, autoMode
   var weather, alert_topic
 
-  def init(settings)
+  def init()
+    import persist
+    var settings = persist.find("ulanzi_settings", {})
     self.glyph = bytes(-8)
     self.fonts = compile(self.PKG + "fonts.be", "file", true)()
     var matrix_width = 32

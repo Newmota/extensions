@@ -2,9 +2,8 @@
 
     python3 tools/build.py <newmota checkout>
 
-ext/<id>/<id>.be is the main file; the other files of the folder, except README.md, become
-members of <id>.next in name order. An extension with only its main file is published as
-<id>.be.
+ext/<id>/<id>.be is the main file of <id>.next; the other files of the folder, except README.md,
+become further members in name order.
 """
 
 from __future__ import annotations
@@ -90,13 +89,8 @@ def main() -> int:
     index = []
     for folder in sorted(path for path in EXT.iterdir() if path.is_dir()):
         manifest, requires = read_main(folder, features)
-        files = [path for path in folder.iterdir() if path.is_file() and path.name != "README.md"]
-        if len(files) == 1:
-            output = DIST / f"{folder.name}.be"
-            shutil.copyfile(files[0], output)
-        else:
-            output = DIST / f"{folder.name}.next"
-            pack(newmota, folder, output)
+        output = DIST / f"{folder.name}.next"
+        pack(newmota, folder, output)
         data = output.read_bytes()
         index.append(
             {

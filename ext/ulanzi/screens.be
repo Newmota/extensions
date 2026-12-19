@@ -1,4 +1,4 @@
-# Screens of the Ulanzi extension, run with compile("/ext/ulanzi.next/screens.be", "file", true),
+# Screens of the Ulanzi extension, run with compile("/ulanzi.next/screens.be", "file", true),
 # so nothing here becomes a global. The chunk returns a function that builds the screen objects
 # once; the screen manager keeps them.
 # Port of the screen files and the text drawing of berry/MatrixController.be from

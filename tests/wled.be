@@ -48,8 +48,8 @@ class GPIO
   static def pin(p) return p end
 end
 class Persistent
-  static var wled
-  static def find(k, d) return Persistent.wled == nil ? d : Persistent.wled end
+  static var wled, wled_settings
+  static def find(k, d) return Persistent.(k) == nil ? d : Persistent.(k) end
 end
 global.newmota = Host
 global.light = Host
@@ -60,6 +60,10 @@ compile("ext/wled/wled.be", "file")()
 var Engine = global.Wled
 Engine.PKG = "ext/wled/"
 
+def engine(settings)
+  Persistent.wled_settings = settings
+  return Engine()
+end
 def tick(e)
   Host.now += 40
   e.loop()
@@ -95,7 +99,7 @@ def serpentine(e, b, fill)
   end
 end
 
-var e = Engine({})
+var e = engine({})
 var EFFECTS = []
 e.effects(def (id, name) EFFECTS.push(id) EFFECTS.push(name) end)
 assert(e.strip.reverse)
@@ -141,7 +145,7 @@ check(e, [1,2,3,4,2,2,3,4,3,3,3,4])
 e.apply({"m12": 4})
 assert(e.len == 16)
 tick(e)
-assert(Engine({}).state()["m12"] == 4)
+assert(engine({}).state()["m12"] == 4)
 e.apply({"fx": 66, "fxdef": true, "m12": 3})
 assert(e.len == 4)
 e.set_fx(66, true)
@@ -174,14 +178,14 @@ assert(e.strip.shown == shown + 1 && e.count == 11 && e.offsets != nil)
 check(e, [1,2,3,4,8,7,6,5,9,10,11])
 
 Persistent.wled = nil
-var rgbw = Engine({"pin": 5, "pixels": 6, "height": 2, "order": "WGRB", "alternate": true})
+var rgbw = engine({"pin": 5, "pixels": 6, "height": 2, "order": "WGRB", "alternate": true})
 assert(rgbw.offsets == nil)
 check(rgbw, [1,2,3,6,5,4])
 rgbw.frame.fill(0xFF0000)
 rgbw.render(128)
 assert(rgbw.out.get(0, 0) == 0x800000)
 # An odd short last row is reversed as in the serpentine pixmat: it starts at the right edge.
-var short = Engine({"pin": 5, "pixels": 7, "height": 2, "alternate": true})
+var short = engine({"pin": 5, "pixels": 7, "height": 2, "alternate": true})
 assert(short.offsets != nil)
 check(short, [1,2,3,4,8,7,6])
 short.geometry(2, false)
@@ -193,7 +197,7 @@ check(short, [1,2,3,4,5,6,7])
 for order: ["GRB", "WGRB"]
   for alt: [false, true]
     for shape: [[12,3], [64,8], [6,2]]
-      var full = Engine({"pin": 5, "pixels": shape[0], "height": shape[1], "order": order, "alternate": alt})
+      var full = engine({"pin": 5, "pixels": shape[0], "height": shape[1], "order": order, "alternate": alt})
       for b: [255, 128, 1, 0] serpentine(full, b, true) end
       full.set_fx(153, true)
       assert(full.view == full.frame)
@@ -211,7 +215,7 @@ for order: ["GRB", "WGRB"]
     end
   end
 end
-var line = Engine({"pin": 5, "pixels": 5})
+var line = engine({"pin": 5, "pixels": 5})
 assert(line.offsets == nil && line.len == 5)
 line.set_fx(153, true)
 line.bri = 255
@@ -223,7 +227,7 @@ check(line, [3,2,1,2,3])
 # Every shipped effect must load and run on small, typical and maximum layouts.
 Persistent.wled = nil
 for shape: [[1,1], [2,1], [30,1], [4,2], [64,8], [256,8], [512,16], [512,513]]
-  var test = Engine({"pin": 5, "pixels": shape[0], "height": shape[1], "alternate": true})
+  var test = engine({"pin": 5, "pixels": shape[0], "height": shape[1], "alternate": true})
   for i: 0 .. size(EFFECTS) / 2 - 1
     test.set_fx(EFFECTS[i * 2], true)
     for k: 0 .. 9 tick(test) end
@@ -235,7 +239,7 @@ for shape: [[1,1], [2,1], [30,1], [4,2], [64,8], [256,8], [512,16], [512,513]]
 end
 # Each physical LED must read a complete pixel, even on a partial final column.
 for shape: [[11,3], [12,3], [5,4], [4,2], [9,3], [32,5], [512,511], [512,16], [512,2]]
-  var test = Engine({"pin": 5, "pixels": shape[0], "height": shape[1], "alternate": true})
+  var test = engine({"pin": 5, "pixels": shape[0], "height": shape[1], "alternate": true})
   for opts: 0 .. 31
     for mode: 0 .. 4
       test.apply({"rev": opts & 1, "rY": opts & 2, "tp": opts & 4,
@@ -271,7 +275,7 @@ assert(noise(-1, -1, -1, true) == 33143)
 
 # Exercise clock defaults, a fixed local time, token expansion and the small fallback font.
 Persistent.wled = nil
-var panel = Engine({"pin": 5, "pixels": 225, "height": 15})
+var panel = engine({"pin": 5, "pixels": 225, "height": 15})
 panel.cmd_fx("220")
 assert(Host.reply["Name"] == "Analog Clock 2D" && panel.o1 && panel.o2)
 tick(panel)
@@ -294,7 +298,7 @@ tick(panel)
 assert(panel.data[5].concat() == "Dec 12, 2026 3:04:05")
 
 # A palette change fades from the displayed RGB color over the configured interval.
-var strip_fx = Engine({"pin":5, "pixels":30})
+var strip_fx = engine({"pin":5, "pixels":30})
 strip_fx.apply({"fx":219, "fxdef":true, "col":["FF0000"]})
 tick(strip_fx)
 assert(strip_fx.frame.get(0, 0) == 0xFF0000)
@@ -329,7 +333,7 @@ end
 
 # Exercise 1xN and Nx1 virtual frames on physical 2D panels with all sliders at their extremes.
 for tp: [false, true]
-  var thin = Engine({"pin":5, "pixels":16, "height":2, "order":"RGBW"})
+  var thin = engine({"pin":5, "pixels":16, "height":2, "order":"RGBW"})
   for i: 0 .. size(EFFECTS) / 2 - 1
     thin.apply({"fx":EFFECTS[i * 2], "fxdef":true, "tp":tp, "mi":true, "mY":true})
     for k: [0,255]
@@ -369,7 +373,7 @@ assert(bands[0] == panel.beatsin8(120, 0, 255))
 # starts on the new geometry, which the strip buffer already follows.
 Persistent.wled = nil
 Host.pixels = {"Pixels": 256, "PixelsHeight": 16, "PixelsAlternate": 1, "PixelsReverse": 0}
-var chain = Engine({})
+var chain = engine({})
 assert(chain.width == 16 && chain.height == 16 && chain.offsets == nil)
 Host.pixels["Pixels"] = 128 Host.pixels["PixelsHeight"] = 8
 chain.sbuf.resize(128 * 3)
@@ -424,7 +428,7 @@ end
 Engine.PKG = Package("")
 for order: ["GRB", "WGRB"]
   Persistent.wled = nil
-  var broken = Engine({"pin": 5, "pixels": 32, "height": 4, "order": order, "alternate": true})
+  var broken = engine({"pin": 5, "pixels": 32, "height": 4, "order": order, "alternate": true})
   recovers(broken)
   # The effect itself, by Fx and by JSON. The saved state keeps the last effect that loaded.
   Package.swap = {"fx124.be": "README.md"}
@@ -473,7 +477,7 @@ end
 # A saved effect that does not load must not keep the extension from starting.
 Persistent.wled = {"fx": 124, "pal": 1}
 Package.swap = {"fx124.be": "README.md"}
-var restarted = Engine({"pin": 5, "pixels": 32, "height": 4})
+var restarted = engine({"pin": 5, "pixels": 32, "height": 4})
 stopped(restarted)
 Package.swap = {}
 restarted.apply({"tp": true})
@@ -483,7 +487,7 @@ recovers(restarted)
 # The layout fails in the loop when Pixels changes the count.
 Persistent.wled = nil
 Host.pixels = {"Pixels": 128, "PixelsHeight": 8, "PixelsAlternate": 1, "PixelsReverse": 0}
-var resized = Engine({})
+var resized = engine({})
 recovers(resized)
 Host.pixels["Pixels"] = 127
 resized.sbuf.resize(127 * 3)

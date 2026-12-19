@@ -279,7 +279,17 @@ stops, simulation resumes.
 
 ## The strip and the Light
 
-`/ext/wled.json`, optional:
+Optional settings, saved at once in `/_persist.json`. The line replaces all of them; a key left out
+takes its default:
+
+```text
+Br import persist persist.wled_settings={"pin":4,"pixels":60} persist.save()
+ExtStop wled
+ExtStart wled
+```
+
+`Br import persist persist.remove("wled_settings") persist.save()` removes them. The running state
+(`Fx`, `Wled`) is kept apart from them.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

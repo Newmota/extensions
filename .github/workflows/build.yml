@@ -8,7 +8,7 @@ on:
 
 env:
   # The Newmota commit whose packer and feature list are used.
-  NEWMOTA_REF: 5c7e4e0a998bd25f2825b8cbb11e189934c5002d
+  NEWMOTA_REF: 4cef07f0940592ad57ec507669d7962aad8c6c3b
 
 jobs:
   build:
