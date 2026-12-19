@@ -19,7 +19,7 @@ return [def (e, f)
   var i = 0
   while i < n
     var c = 0
-    var j = 0
+    j = 0
     while j <= 2
       var p = e.data[j][0]
       if i >= p - width && i <= p + width

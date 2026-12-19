@@ -79,6 +79,7 @@ def glyph(face, mask, ch)
     y += 1
   end
 end
+newmota.gc()  # compiling this, the largest effect, leaves more garbage than any other
 return [def (e, f)
   var w = f.width(), h = f.height(), now = e.support()
   if !e.call || e.data[0] != e.cx2

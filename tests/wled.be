@@ -17,6 +17,7 @@ class Host
   static def resp_cmnd(s) assert(size(s) <= 1024) Host.reply = json.load(s) end
   static def add_fast_loop(f) end
   static def add_cmd(c, f) end
+  static def gc() end
   static var valid = true
   static def rtc(k) return k == "valid" ? Host.valid : 11045 end
   static def time_dump(epoch)
@@ -377,5 +378,122 @@ assert(chain.count == 128 && chain.width == 16 && chain.height == 8 && chain.off
 shown = chain.strip.shown
 tick(chain)
 assert(chain.strip.shown == shown + 1 && chain.out.get(127, 0) == chain.col[0])
+
+# A selection that fails raises its error and leaves Solid without a frame. The loop stays
+# callable and the next selection works. Package replaces members by files that are no Berry
+# code or do not exist. It stands for PKG, which the engine joins piece by piece.
+import string
+class Package
+  static var swap = {}
+  var name
+  def init(name) self.name = name end
+  def +(s)
+    var joined = self.name + s
+    if string.find(joined, ".") < 0 return Package(joined) end
+    return "ext/wled/" + Package.swap.find(joined, joined)
+  end
+end
+def fails(f)
+  try
+    f()
+  except .. as err, msg
+    return err
+  end
+  return nil
+end
+def stopped(e)
+  assert(e.view == nil && e.frame == nil && e.dst == nil && e.offsets == nil)
+  assert(e.support == nil && e.data == nil)
+  e.cmd_fx("")
+  assert(Host.reply["Fx"] == 0 && Host.reply["Name"] == "Solid" && e.state()["fx"] == 0)
+  var n = e.strip.shown, ref = pixmat(1, 1, e.bpp)
+  ref.set(0, 0, e.col[0], e.light_pin ? 255 : e.bri)
+  tick(e)
+  assert(e.strip.shown == n + 1)
+  for i: 0 .. e.count - 1 assert(e.out.get(i, 0) == ref.get(0, 0)) end
+end
+def recovers(e)
+  Package.swap = {}
+  e.cmd_fx("42")
+  assert(Host.reply["Fx"] == 42 && Host.reply["Name"] == "Fireworks")
+  assert(Persistent.wled["fx"] == 42)
+  var n = e.strip.shown
+  tick(e)
+  assert(e.view != nil && e.call == 1 && e.strip.shown == n + 1)
+end
+Engine.PKG = Package("")
+for order: ["GRB", "WGRB"]
+  Persistent.wled = nil
+  var broken = Engine({"pin": 5, "pixels": 32, "height": 4, "order": order, "alternate": true})
+  recovers(broken)
+  # The effect itself, by Fx and by JSON. The saved state keeps the last effect that loaded.
+  Package.swap = {"fx124.be": "README.md"}
+  assert(fails(/ -> broken.cmd_fx("124")) == "syntax_error")
+  assert(Persistent.wled["fx"] == 42)
+  stopped(broken)
+  assert(fails(/ -> broken.cmd_fx("Distortion Waves")) == "syntax_error")
+  stopped(broken)
+  recovers(broken)
+  Package.swap = {"fx124.be": "README.md"}
+  assert(fails(/ -> broken.cmd_wled("{", {"seg": {"fx": 124, "fxdef": true}})) == "syntax_error")
+  assert(Persistent.wled["fx"] == 42)
+  stopped(broken)
+  recovers(broken)
+  # Its helper, the palettes and the catalog.
+  Package.swap = {"noise.be": "README.md"}
+  assert(fails(/ -> broken.cmd_fx("125")) == "syntax_error")
+  stopped(broken)
+  recovers(broken)
+  Package.swap = {"palettes.bin": "missing.bin"}
+  assert(fails(/ -> broken.cmd_fx("124")) != nil)
+  stopped(broken)
+  recovers(broken)
+  Package.swap = {"effects.txt": "missing.txt"}
+  assert(fails(/ -> broken.cmd_wled("{", {"fx": 124})) != nil)
+  stopped(broken)
+  recovers(broken)
+  # The layout, for a mapping change alone and with an effect. Without the transform the
+  # built-in Solid gets a frame again.
+  Package.swap = {"layout.be": "README.md"}
+  assert(fails(/ -> broken.cmd_wled("{", {"tp": true})) == "syntax_error")
+  stopped(broken)
+  assert(fails(/ -> broken.cmd_fx("124")) == "syntax_error")
+  stopped(broken)
+  broken.cmd_wled("{", {"tp": false})
+  tick(broken)
+  assert(broken.view != nil && broken.fx == 0 && broken.out.get(31, 0) != 0)
+  recovers(broken)
+  # An effect that raises while it runs, as when its setup finds no memory, stops for a second.
+  broken.fxe[2] = def (e, f) raise "memory_error", "injected" end
+  tick(broken)
+  Host.now += 1000
+  stopped(broken)
+  recovers(broken)
+end
+# A saved effect that does not load must not keep the extension from starting.
+Persistent.wled = {"fx": 124, "pal": 1}
+Package.swap = {"fx124.be": "README.md"}
+var restarted = Engine({"pin": 5, "pixels": 32, "height": 4})
+stopped(restarted)
+Package.swap = {}
+restarted.apply({"tp": true})
+tick(restarted)
+assert(restarted.view != nil && restarted.fx == 0)
+recovers(restarted)
+# The layout fails in the loop when Pixels changes the count.
+Persistent.wled = nil
+Host.pixels = {"Pixels": 128, "PixelsHeight": 8, "PixelsAlternate": 1, "PixelsReverse": 0}
+var resized = Engine({})
+recovers(resized)
+Host.pixels["Pixels"] = 127
+resized.sbuf.resize(127 * 3)
+Package.swap = {"layout.be": "README.md"}
+tick(resized)
+assert(resized.count == 127)
+Host.now += 1000
+stopped(resized)
+recovers(resized)
+assert(resized.offsets != nil)
+Engine.PKG = "ext/wled/"
 
 print("WLED geometry, output and", size(EFFECTS) / 2, "effects passed")

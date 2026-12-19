@@ -2,11 +2,11 @@
 def hue(r, g, b)
   import math
   var peak = math.max(r, math.max(g, b))
-  var range = peak - math.min(r, math.min(g, b))
-  if !range return 0 end
-  if peak == r return (43 * (g - b) / range) & 255 end
-  if peak == g return 85 + 43 * (b - r) / range end
-  return 171 + 43 * (r - g) / range
+  var span = peak - math.min(r, math.min(g, b))
+  if !span return 0 end
+  if peak == r return (43 * (g - b) / span) & 255 end
+  if peak == g return 85 + 43 * (b - r) / span end
+  return 171 + 43 * (r - g) / span
 end
 return [def (e, f)
   var w = f.width(), h = f.height(), speed = e.sx / 32

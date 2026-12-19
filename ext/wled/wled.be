@@ -1,4 +1,4 @@
-#@ extension:{"id":"wled","version":6,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":7,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.
@@ -13,13 +13,13 @@ class Wled
   var strip, sbuf, out, frame, len, bpp    # len is the effect's virtual pixel count
   var count, width, height, alternate      # physical LEDs and their rows, as Tasmota's pixmat
   var mapping, offsets                     # WLED segment options, physical LED -> frame pixel
-  var view, dst                            # frame and strip pixmats for a native blit
+  var view, dst                            # frame and strip pixmats for a native blit; no view: no frame
   var pin, light_pin, period, last, t0, dark  # pin, Light mode, frame period (ms), timing, blanked
   var name                                # segment name, also used by Scrolling Text
   var support                             # optional helper loaded with the effect
   var fxe                                  # current effect [id, name, fn, defaults]
   var on, bri, fx, sx, ix, cx1, cx2, cx3, o1, o2, o3, pal, col
-  var palb, rampb, rampk, rotb             # resolved palette, index bytes, scratch
+  var palb, palk, rampb, rampk, rotb       # resolved palette and its ID, index bytes, scratch
   var now, call, step, aux0, aux1, data    # WLED's per-segment effect state
   var randt, s8                            # random palette change time, sin8 table
   var loop_fn
@@ -58,8 +58,13 @@ class Wled
     self.col = [0xFFA000, 0, 0]
     var c = st.find("col", [])
     for i: 0 .. size(c) - 1 if i < 3 self.col[i] = self.parse_col(c[i]) end end
+    self.randt = 0
     self.open_strip(settings)
-    self.set_fx(st.find("fx", 0), false)
+    try
+      self.set_fx(st.find("fx", 0), false)
+    except .. as e, m                      # start with Solid, so that Fx can select another
+      print("wled: saved effect not loaded:", e, m)
+    end
     if self.light_pin && self.on self.scheme14() end
     self.last = newmota.millis()
     self.t0 = self.last
@@ -106,9 +111,11 @@ class Wled
       h = p.find("PixelsHeight", 1)
       alt = p.find("PixelsAlternate", 0) != 0
     end
-    self.count = self.strip.pixel_count()
+    # The count goes last: until it matches the strip, the loop lays out again.
+    var n = self.strip.pixel_count()
+    self.out = pixmat(self.sbuf, n, 1, self.bpp)
+    self.count = n
     self.geometry(h, alt)
-    self.out = pixmat(self.sbuf, self.count, 1, self.bpp)
     self.dark = false
   end
 
@@ -128,6 +135,18 @@ class Wled
     var ms = newmota.millis()
     if ms - self.last < self.period return end
     self.last = ms
+    try
+      self.draw(ms)
+    except .. as e, m
+      # An error that leaves here would remove the loop for good. The pause limits the log if
+      # the error persists.
+      print("wled: effect", self.fx, "stopped:", e, m)
+      self.solid()
+      self.last = ms + 1000
+    end
+  end
+
+  def draw(ms)
     var lit = self.on && self.bri > 0
     var b = self.bri
     if self.light_pin
@@ -143,6 +162,14 @@ class Wled
       return
     end
     self.dark = false
+    if self.view == nil                    # after solid(): colour 1 straight into the strip buffer
+      if !s.busy()
+        self.out.set(0, 0, self.col[0], b)
+        self.out.fill(self.out.get(0, 0))
+        s.show()
+      end
+      return
+    end
     var t = ms - self.t0
     if t < 0 || t > 0x3FFFFFFF self.t0 = ms t = 0 end
     self.now = t
@@ -157,6 +184,7 @@ class Wled
       self.render(b)
       s.show()
     end
+    if self.call == 1 newmota.gc() end  # loading and the effect's setup left garbage
   end
 
   def render(b)
@@ -183,20 +211,50 @@ class Wled
     return r
   end
 
+  # The [id, name] of an ID or of a whole name in any case. Compares in place: effects() would
+  # leave several strings per line.
   def find_fx(v)
     import string
-    var name = type(v) == "string" ? string.tolower(v) : nil
-    return self.effects(def (id, label)
-      if id == v || (name != nil && string.tolower(label) == name) return [id, label] end
-    end)
+    var f = open(self.PKG + "effects.txt", "r"), s = f.read(), at = 0
+    f.close()
+    var by_name = type(v) == "string"
+    var key = by_name ? string.tolower(v) + "\n" : str(v) + " "
+    var text = by_name ? string.tolower(s) : s
+    while at < size(s)
+      var sp = string.find(s, " ", at), nl = string.find(s, "\n", sp)
+      var k = by_name ? sp + 1 : at
+      if string.find(text, key, k, k + size(key)) == k
+        return [int(s[at .. sp - 1]), s[sp + 1 .. nl - 1]]
+      end
+      at = nl + 1
+    end
+  end
+
+  # Releases the effect and its frame and leaves Solid, which needs no package member and, until
+  # the next reset(), no frame.
+  def solid()
+    self.view = nil self.frame = nil self.dst = nil self.offsets = nil
+    self.support = nil self.data = nil
+    self.fxe = [0, "Solid", / e, f -> f.fill(e.col[0]), {}]
+    self.fx = 0
+    newmota.gc()
   end
 
   # As WLED's setMode(): with defaults the effect's sx, ix, c1-c3, o1-o3 and palette apply.
+  # v is an ID or find_fx()'s result. An effect that does not load leaves Solid and raises.
   def set_fx(v, defaults, overrides)
-    var e = self.find_fx(v)
+    self.solid()  # the previous effect goes before the next one is compiled
+    try
+      self.load_fx(v, defaults, overrides)
+    except .. as e, m
+      self.solid()
+      raise e, m
+    end
+  end
+
+  def load_fx(v, defaults, overrides)
+    var e = type(v) == "instance" ? v : self.find_fx(v)
     if e == nil e = self.find_fx(0) end
-    self.support = nil
-    self.fxe = nil                      # lets the previous effect be collected first
     var x = compile(self.PKG + "fx" + str(e[0]) + ".be", "file", true)()
     self.fxe = [e[0], e[1], x[0], x[1]]
     self.fx = e[0]
@@ -215,10 +273,11 @@ class Wled
         elif d.contains(k) self.mapping[k] = d[k] end
       end
     end
-    self.reset()
     self.load_pal()
+    self.reset()
   end
 
+  # Sets view last: if this fails halfway, the loop finds no view and leaves the frame alone.
   def reset()
     # Pixels changed the count, also within a command chain before this frame: the strip buffer
     # follows it, the layout and effect start over.
@@ -228,13 +287,24 @@ class Wled
     self.frame = nil
     self.view = nil
     self.dst = self.out
-    if (self.width > 1 && self.height > 1) || self.mapping["rev"] || self.mapping["mi"]
+    var view
+    var w =self.width, h = self.height, m = self.mapping, d = self.fxe[3]
+    # Native XY effects bypass 1D mapping, as in layout.be.
+    var xy = d.find("only2d", false) || d.find("xy", false) || (m["m12"] == 1 && d.find("bars", false))
+    if w > 1 && h > 1 && self.count == w * h && (xy || m["m12"] == 0) &&
+       !m["tp"] && !m["mi"] && !m["mY"] && !m["rev"] && !m["rY"]
+      # A full matrix with no transform or 1D mapping needs no table: it blits into the strip's
+      # serpentine pixmat.
+      self.frame = xy ? pixmat(w, h, self.bpp) : pixmat(w * h, 1, self.bpp)
+      view = xy ? self.frame : pixmat(self.frame._buf, w, h, self.bpp)
+      self.dst = pixmat(self.sbuf, w, h, self.bpp, bool(self.alternate))
+    elif (w > 1 && h > 1) || m["rev"] || m["mi"]
       compile(self.PKG + "layout.be", "file", true)()(self)
     else
       self.frame = pixmat(self.count, 1, self.bpp)
     end
-    if self.view == nil self.view = self.frame end
     self.len = self.frame.width() * self.frame.height()
+    self.view = view == nil ? self.frame : view
   end
 
   def set_mapping(j)
@@ -253,6 +323,8 @@ class Wled
   def load_pal()
     var p = self.pal
     if p == 0 p = self.fxe[3].find("pal", 6) end
+    if p == 0 p = 6 end
+    if p > 5 && p == self.palk return end   # 1-5 are random or follow the colours
     var c = self.col
     var b = bytes()
     def e(b, pos, rgb) b.add(pos, 1) b.add(rgb, -3) end
@@ -278,12 +350,14 @@ class Wled
       if b == nil b = self.read_pal(6, nil) end
     end
     self.palb = b
+    self.palk = p
   end
 
   # Scans palettes.bin: with an ID returns that palette's bytes, with a name its ID; with
   # neither, the list of names.
   def read_pal(id, name)
-    var f = open(self.PKG + "palettes.bin", "r")
+    var f = open(self.PKG + "palettes.bin", "r"), b = f.readbytes(), at = 0
+    f.close()
     var names = ["Default", "* Random Cycle", "* Color 1", "* Colors 1&2", "* Color Gradient", "* Colors Only"]
     var r = nil
     import string
@@ -291,18 +365,16 @@ class Wled
       name = string.tolower(name)
       for i: 0 .. size(names) - 1 if string.tolower(names[i]) == name r = i end end
     end
-    while r == nil
-      var h = f.readbytes(3)
-      if size(h) < 3 break end
-      var body = f.readbytes(h[1] + h[2] * 4)
-      var n = body[0 .. h[1] - 1].asstring()
-      if id == h[0] r = body[h[1] ..]
-      elif name != nil
-        if string.tolower(n) == name r = h[0] end
-      elif id == nil names.push(n)
+    while r == nil && at < size(b)
+      var colors = at + 3 + b[at + 1], next = colors + b[at + 2] * 4
+      if id == b[at] r = b[colors .. next - 1]
+      elif id == nil
+        var n = b[at + 3 .. colors - 1].asstring()
+        if name == nil names.push(n)
+        elif string.tolower(n) == name r = b[at] end
       end
+      at = next
     end
-    f.close()
     return (id == nil && name == nil) ? names : r
   end
 
@@ -458,7 +530,7 @@ class Wled
     if p != ""
       var e = self.find_fx(self.int8(p) != nil ? int(p) : p)
       if e == nil newmota.resp_cmnd_error() return end
-      self.set_fx(e[0], true)
+      self.set_fx(e, true)
       self.on = true
       if self.light_pin self.scheme14() end
       self.changed()
@@ -539,7 +611,12 @@ class Wled
     if j.contains("fx")
       self.set_fx(int(j["fx"]), j.find("fxdef", false), j)
     elif mapped
-      self.reset()
+      try
+        self.reset()
+      except .. as e, m
+        self.solid()
+        raise e, m
+      end
     end
     for k: ["sx", "ix", "c1", "c2", "c3"]
       if j.contains(k)

@@ -1,4 +1,4 @@
-#@ extension:{"id":"ulanzi","version":1,"api":1,"class":"Ulanzi"}
+#@ extension:{"id":"ulanzi","version":2,"api":1,"class":"Ulanzi"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_ULP,USE_TIME,USE_TIMERS,USE_BERRY_WEBCLIENT
 # Ulanzi TC001 clock: screens on the 32x8 matrix, three buttons, light sensor and battery.
 # Port of berry/ScreenManager.be and autoexec.be from
@@ -16,6 +16,7 @@ class Ulanzi
   var frame, off         # the frame drawn at full colour and the offscreen frame of a slide
   var dirty              # a frame waits for the strip
   var fonts, screens
+  var glyph              # print_char's scratch, one glyph's rows
   var brightness, color
   var currentScreen, currentScreenIdx
   var nextScreen, segueCtr, loop_50ms
@@ -23,6 +24,7 @@ class Ulanzi
   var weather, alert_topic
 
   def init(settings)
+    self.glyph = bytes(-8)
     self.fonts = compile(self.PKG + "fonts.be", "file", true)()
     var matrix_width = 32
     var matrix_height = 8
@@ -159,6 +161,7 @@ class Ulanzi
     end
     if self.currentScreenIdx <= 0 self.currentScreenIdx = 1 end # screen 0 only after a start
     self.leave_screens() # their frames are already drawn
+    newmota.gc()
     self.nextScreen = self.screens[self.currentScreenIdx]
     self.nextScreen.enter()
     self.nextScreen.render(self.off)

@@ -1,5 +1,6 @@
 # Inverse of WLED's virtual segment geometry and 1D mappings (FX_fcn.cpp,
-# EUPL-1.2, see README.md). Compiled only when the layout or effect changes.
+# EUPL-1.2, see README.md). Compiled when the layout or effect changes, except on a plain matrix,
+# which reset() in wled.be lays out itself.
 return def (e)
   import math
   var m = e.mapping, d = e.fxe[3]
@@ -24,16 +25,9 @@ return def (e)
 
   # The strip is Tasmota's pixmat(buffer, width, height, bpp, alternate): row r holds LEDs
   # r*width to r*width+width-1, and alternate reverses each odd row. led_strip.show()
-  # handles PixelsReverse. A full matrix with no transform or 1D mapping blits into it.
-  if matrix && e.count == e.width * e.height && mode == 0 &&
-     !tp && !m["mi"] && !m["mY"] && !m["rev"] && !m["rY"]
-    e.view = xy ? e.frame : pixmat(e.frame._buf, w, h, e.bpp)
-    e.dst = pixmat(e.sbuf, w, h, e.bpp, bool(e.alternate))
-    return
-  end
-
-  # Otherwise every LED reads its frame pixel through a table, which pixmat.remap() follows
-  # natively; an odd short last row is reversed as in that pixmat and starts at the right edge.
+  # handles PixelsReverse. Every LED reads its frame pixel through a table, which pixmat.remap()
+  # follows natively; an odd short last row is reversed as in that pixmat and starts at the right
+  # edge.
   var offsets = bytes()
   offsets.resize(e.count * 2)
   var i = 0

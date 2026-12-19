@@ -197,6 +197,11 @@ for Hiphotic, since its default palette selects colour 1.
 
 The state is kept with `persist` and written at a controlled restart, not on every command.
 
+The running effect is released before the next one loads. If that one fails to load, for example
+for lack of memory, the command fails with the error in the log and Solid (ID 0) runs until another
+effect is selected; the failed command saves nothing. An effect that fails while it runs, or a
+saved effect that fails to load at the start, also leaves Solid and a line in the log.
+
 ## Matrices
 
 On the configured WS2812 Light, select the layout with Newmota's
@@ -353,7 +358,7 @@ and whose `newmota` has `add_fast_loop`.
 | Member | Content |
 | --- | --- |
 | `wled.be` | Main file: frame loop, palettes, commands, Light handling |
-| `layout.be` | Sets up the output when an effect or its geometry changes: a serpentine `pixmat` view or the lookup table for `remap` |
+| `layout.be` | Sets up the lookup table for `remap` when an effect or its geometry changes; a matrix without transforms or 1D mapping does not load it |
 | `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
 | `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, the firmware's Perlin noise as an effect helper, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
 | Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |
@@ -368,7 +373,7 @@ with Newmota's native `pixmat`, file support, `global`, `introspect`, `json`, `m
 brightness and resizing, compares the native matrix blit with the row order on RGB and RGBW
 strips, and exercises every effect. Additional cases check Perlin samples
 against WLED, a Game Of Life oscillator, the clock and text, spectrum input, command
-pagination and mirrored RGBW panels. It does not test device timing, physical audio input,
+pagination, mirrored RGBW panels and the recovery from effects that fail to load or run. It does not test device timing, physical audio input,
 firmware fonts or LED hardware.
 
 ## Licence

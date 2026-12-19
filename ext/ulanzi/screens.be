@@ -85,17 +85,21 @@ class BaseScreen
     var height = font['height']
     var glyphs = font['glyphs']
     var at = index * (height + 2)
-    m.blit(glyphs[at + 2 .. at + 1 + height], 8, height, x, y + glyphs[at + 1], color)
+    var rows = self.screenManager.glyph
+    rows.setbytes(0, glyphs, at + 2, height)
+    m.blit(rows, 8, height, x, y + glyphs[at + 1], color)
     return collapse ? glyphs[at] + 1 : font['width']
   end
 
   def print_string(m, string, x, y, collapse, color)
     var char_offset = 0
     var width = self.font['width']
-    for i: 0..(size(string) - 1)
+    var i = 0
+    while i < size(string)
       if x + char_offset > 1 - width
         char_offset += self.print_char(m, string[i], x + char_offset, y, collapse, color)
       end
+      i += 1
     end
   end
 end
@@ -124,8 +128,8 @@ class CalendarScreen : BaseScreen
     m.blit(self.img, 1, 0) # one pixel wider
   end
 
-  def drawBars(m)
-    var wd = newmota.time_dump(newmota.rtc()["local"])["weekday"]
+  def drawBars(m, now)
+    var wd = (now / 86400 + 4) % 7 # 1970-01-01 was a Thursday
     var color = self.screenManager.color
     var i = 10
     var day = 0
@@ -138,11 +142,10 @@ class CalendarScreen : BaseScreen
 
   def paint(m)
     self.showImg(m)
-    self.drawBars(m)
-    var rtc = newmota.rtc()
-    self.print_string(m, newmota.strftime('%d', rtc['local']), 1, 2, true, 0x101010)
-    self.print_string(m, newmota.strftime('%H:%M', rtc['local']), 12, 1, true,
-                      self.screenManager.color)
+    var now = newmota.rtc("local")
+    self.drawBars(m, now)
+    self.print_string(m, newmota.strftime('%d', now), 1, 2, true, 0x101010)
+    self.print_string(m, newmota.strftime('%H:%M', now), 12, 1, true, self.screenManager.color)
   end
 end
 
@@ -197,11 +200,11 @@ class BasicScreen : BaseScreen
   end
 
   def paint(m)
-    var rtc = newmota.rtc()
+    var now = newmota.rtc("local")
     var color = self.screenManager.color
-    self.print_string(m, newmota.strftime('%H:%M', rtc['local']), 1, 0, false, color)
+    self.print_string(m, newmota.strftime('%H:%M', now), 1, 0, false, color)
     if !self.showSecondsDots return end
-    var current_seconds = newmota.time_dump(rtc['local'])['sec']
+    var current_seconds = now % 60
     # Half the brightness of the digits, as in the source.
     if current_seconds >= 12 m.set(0, 0, color, 128) end
     if current_seconds >= 24 m.set(31, 0, color, 128) end
@@ -386,7 +389,7 @@ return def (mgr)
       return format("%.1f`C", temperature)
     end),
     NetScreen(mgr),
-    ImgScreen(mgr, "red_eye.bin", 12, / s -> newmota.strftime('%H:%M', newmota.rtc()['local'])),
+    ImgScreen(mgr, "red_eye.bin", 12, / s -> newmota.strftime('%H:%M', newmota.rtc("local"))),
     AlertScreen(mgr),
   ]
 end
