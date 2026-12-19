@@ -1,4 +1,4 @@
-#@ extension:{"id":"wled","version":8,"api":1,"class":"Wled"}
+#@ extension:{"id":"wled","version":10,"api":1,"class":"Wled"}
 #@ requires:USE_BERRY_LED_STRIP,USE_BERRY_GPIO,USE_BERRY_PERSIST
 # WLED effects on a WS2812 strip: one segment over the whole strip, WLED's speed, intensity,
 # palette and colour semantics. Effects are ported from WLED (EUPL-1.2), see README.md.
@@ -213,23 +213,23 @@ class Wled
     return r
   end
 
-  # The [id, name] of an ID or of a whole name in any case. Compares in place: effects() would
-  # leave several strings per line.
+  # Scan the catalog one line at a time; the current effect may still hold a large frame.
   def find_fx(v)
     import string
-    var f = open(self.PKG + "effects.txt", "r"), s = f.read(), at = 0
-    f.close()
-    var by_name = type(v) == "string"
-    var key = by_name ? string.tolower(v) + "\n" : str(v) + " "
-    var text = by_name ? string.tolower(s) : s
-    while at < size(s)
-      var sp = string.find(s, " ", at), nl = string.find(s, "\n", sp)
-      var k = by_name ? sp + 1 : at
-      if string.find(text, key, k, k + size(key)) == k
-        return [int(s[at .. sp - 1]), s[sp + 1 .. nl - 1]]
+    var f = open(self.PKG + "effects.txt", "r"), result
+    var by_name = type(v) == "string", key = by_name ? string.tolower(v) : str(v)
+    while true
+      var line = f.readline()
+      if line == "" break end
+      var sp = string.find(line, " ")
+      var name = line[sp + 1 .. -2]
+      if (by_name ? string.tolower(name) : line[0 .. sp - 1]) == key
+        result = [int(line[0 .. sp - 1]), name]
+        break
       end
-      at = nl + 1
     end
+    f.close()
+    return result
   end
 
   # Releases the effect and its frame and leaves Solid, which needs no package member and, until
@@ -262,7 +262,15 @@ class Wled
     self.fx = e[0]
     var d = x[1]
     if d.contains("support")
-      self.support = compile(self.PKG + d["support"] + ".be", "file", true)()
+      var helpers = d["support"]
+      if type(helpers) == "string"
+        self.support = compile(self.PKG + helpers + ".be", "file", true)()
+      else
+        self.support = []
+        for helper: helpers
+          self.support.push(compile(self.PKG + helper + ".be", "file", true)())
+        end
+      end
     end
     if defaults
       self.sx = d.find("sx", 128)  self.ix = d.find("ix", 128)

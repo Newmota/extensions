@@ -124,18 +124,42 @@
 125 Soap
 126 Octopus
 127 Waving Cell
+128 Pixels
+129 Pixelwave
+130 Juggles
+131 Matripix
+132 Gravimeter
+133 Plasmoid
+134 Puddles
+135 Midnoise
+136 Noisemeter
+137 Freqwave
+138 Freqmatrix
 139 GEQ
+140 Waterfall
+141 Freqpixels
+142 Binmap
+143 Noisefire
+144 Puddlepeak
+145 Noisemove
 146 Noise2D
 147 Perlin Move
+148 Ripple Peak
 149 Firenoise
 150 Squared Swirl
 151 PacMan
 152 DNA
 153 Matrix
 154 Metaballs
+155 Freqmap
+156 Gravcenter
+157 Gravcentric
+158 Gravfreq
+159 DJ Light
 160 Funky Plank
 161 Shimmer
 162 Pulser
+163 Blurz
 164 Drift
 165 Waverly
 166 Sun Radiation
@@ -154,7 +178,39 @@
 182 DNA Spiral
 183 Black Hole
 184 Wavesins
+185 Rocktaves
 186 Akemi
+187 PS Volcano
+188 PS Fire
+189 PS Fireworks
+190 PS Vortex
+191 PS Fuzzy Noise
+192 PS Ballpit
+193 PS Box
+194 PS Attractor
+195 PS Impact
+196 PS Waterfall
+197 PS Spray
+198 PS GEQ 2D
+199 PS GEQ Nova
+200 PS Ghost Rider
+201 PS Blobs
+202 PS DripDrop
+203 PS Pinball
+204 PS Dancing Shadows
+205 PS Fireworks 1D
+206 PS Sparkler
+207 PS Hourglass
+208 PS Spray 1D
+209 PS 1D Balance
+210 PS Chase
+211 PS Starburst
+212 PS GEQ 1D
+213 PS Fire 1D
+214 PS Sonic Stream
+215 PS Sonic Boom
+216 PS Springy
+217 PS Galaxy
 218 Color Clouds
 219 Slow Transition
 220 Analog Clock 2D

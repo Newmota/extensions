@@ -1,6 +1,6 @@
 # wled
 
-161 WLED effects and 73 palette choices for a WS2812 RGB or RGBW strip or matrix. One
+217 WLED effects and 73 palette choices for a WS2812 RGB or RGBW strip or matrix. One
 segment covers the whole output. The port follows [WLED at `47023f4`](https://github.com/wled/WLED/tree/47023f4/wled00)
 for effect IDs, parameters and defaults.
 
@@ -141,18 +141,42 @@ rate depends on the processor, LED count and effect. The driver sends frames onl
 | 125 | Soap |
 | 126 | Octopus |
 | 127 | Waving Cell |
+| 128 | Pixels |
+| 129 | Pixelwave |
+| 130 | Juggles |
+| 131 | Matripix |
+| 132 | Gravimeter |
+| 133 | Plasmoid |
+| 134 | Puddles |
+| 135 | Midnoise |
+| 136 | Noisemeter |
+| 137 | Freqwave |
+| 138 | Freqmatrix |
 | 139 | GEQ |
+| 140 | Waterfall |
+| 141 | Freqpixels |
+| 142 | Binmap |
+| 143 | Noisefire |
+| 144 | Puddlepeak |
+| 145 | Noisemove |
 | 146 | Noise2D |
 | 147 | Perlin Move |
+| 148 | Ripple Peak |
 | 149 | Firenoise |
 | 150 | Squared Swirl |
 | 151 | PacMan |
 | 152 | DNA |
 | 153 | Matrix |
 | 154 | Metaballs |
+| 155 | Freqmap |
+| 156 | Gravcenter |
+| 157 | Gravcentric |
+| 158 | Gravfreq |
+| 159 | DJ Light |
 | 160 | Funky Plank |
 | 161 | Shimmer |
 | 162 | Pulser |
+| 163 | Blurz |
 | 164 | Drift |
 | 165 | Waverly |
 | 166 | Sun Radiation |
@@ -171,13 +195,46 @@ rate depends on the processor, LED count and effect. The driver sends frames onl
 | 182 | DNA Spiral |
 | 183 | Black Hole |
 | 184 | Wavesins |
+| 185 | Rocktaves |
 | 186 | Akemi |
+| 187 | PS Volcano |
+| 188 | PS Fire |
+| 189 | PS Fireworks |
+| 190 | PS Vortex |
+| 191 | PS Fuzzy Noise |
+| 192 | PS Ballpit |
+| 193 | PS Box |
+| 194 | PS Attractor |
+| 195 | PS Impact |
+| 196 | PS Waterfall |
+| 197 | PS Spray |
+| 198 | PS GEQ 2D |
+| 199 | PS GEQ Nova |
+| 200 | PS Ghost Rider |
+| 201 | PS Blobs |
+| 202 | PS DripDrop |
+| 203 | PS Pinball |
+| 204 | PS Dancing Shadows |
+| 205 | PS Fireworks 1D |
+| 206 | PS Sparkler |
+| 207 | PS Hourglass |
+| 208 | PS Spray 1D |
+| 209 | PS 1D Balance |
+| 210 | PS Chase |
+| 211 | PS Starburst |
+| 212 | PS GEQ 1D |
+| 213 | PS Fire 1D |
+| 214 | PS Sonic Stream |
+| 215 | PS Sonic Boom |
+| 216 | PS Springy |
+| 217 | PS Galaxy |
 | 218 | Color Clouds |
 | 219 | Slow Transition |
 | 220 | Analog Clock 2D |
 | 221 | Morse Code |
 
-IDs and names follow WLED. Dedicated matrix effects show Solid on a single row or column.
+IDs and names follow WLED, with the historical Binmap at ID 142. Dedicated matrix effects
+show Solid on a single row or column.
 Other effects can use the matrix mappings below. Select a palette such as `FxPalette 11`
 for Hiphotic, since its default palette selects colour 1.
 
@@ -270,12 +327,27 @@ available. WLED custom fonts (`o2`) are unsupported.
 
 ### Audio
 
-GEQ, Funky Plank, Waverly, Swirl and Akemi use WLED's BeatSin simulation by default.
-With `USE_BERRY_AUDIO`, they follow a running Newmota `audio.spectrum` session. The
-extension leaves microphone control to the owner of the session. It groups the available
-third-octave bands into 16 bins, maps −80 to −20 dBFS onto 0–255 and uses the strongest
-bin as the volume. Live response differs from WLED's audio processing. When the spectrum
-stops, simulation resumes.
+The audio-reactive effects use WLED's BeatSin simulation by default. With `USE_BERRY_AUDIO`,
+they follow a running Newmota `audio.spectrum` session. The extension leaves microphone
+control to the owner of the session. It groups the available third-octave bands into 16 bins,
+maps −80 to −20 dBFS onto 0–255 and uses the strongest bin as the volume. A smoothed volume,
+onset detector and dominant frequency (from the spectrum's peak frequency, or estimated from
+the strongest bin in simulation) drive the volume, peak and frequency-based effects. Peak
+threshold and frequency controls operate on that data. Live response differs from WLED's
+microphone processing. When the spectrum stops, simulation resumes.
+
+### Particles
+
+The 31 PS effects share a Berry particle pool, allocated only while a PS effect runs. The pool
+uses fixed-point positions and velocities, reuses slots as particles expire and limits each
+record to 16 bytes. It holds up to 48 particles, or 24 for effects that use pairwise collisions.
+The pool is reset when the effect or virtual geometry changes. Matrix PS effects use native XY
+coordinates. Strip PS effects follow the same 1D mapping rules as the other strip effects.
+The effects use the existing `pixmat` drawing, fading and blurring operations. Drawing uses
+linear subpixel weights and a small halo for large particles. Physics and emission are adapted
+to the smaller pool and Berry execution speed, so particle density, trajectories, collisions,
+particle shape, saturation, lifetimes and exact frame rate can differ from WLED. The memory
+budget and frame timing on devices remain to be measured.
 
 ## The strip and the Light
 
@@ -316,13 +388,11 @@ leaves the strip to the Light.
 - One segment covers the whole output. Multiple segments, grouping, spacing, transitions,
   presets and playlists remain unported. `Wled` is a Newmota command.
   It accepts the first segment in a list and does not provide WLED's HTTP or realtime protocols.
-- The pinned catalog has 38 dedicated matrix effects, nine effects marked for both
-  strips and matrices, and 16 optional 2D particle effects. The extension includes all
-  38 dedicated effects, including the original Ghost Rider and Blobs, and seven of the
-  nine dual-mode effects. Image (53) needs animated GIF playback. Newmota's Berry
-  `img` decodes JPEG. Copy Segment (77) requires multiple segments. The PS effects
-  (15 strip and 16 matrix effects) need WLED's particle simulation, collision handling and
-  renderer. The 24 remaining audio-reactive strip effects are also outside this port.
+- Image (53) needs animated GIF playback. Newmota's Berry `img` decodes JPEG. Copy Segment
+  (77) requires multiple segments. These two effects are omitted, along with unused IDs
+  169–171. Historical Binmap (142) is included from the earlier Berry port although the
+  pinned WLED source defines its ID without registering an implementation. Sound simulation
+  selection (`si`) is unavailable; the extension always uses BeatSin when live audio is absent.
 - Perlin noise is the firmware's `pixmat.noise`, WLED's `perlin8`/`perlin16`. The effects around
   it still run in Berry, so Soap, Phased Noise and Color Clouds may run below the target rate on
   long strips and large matrices.
@@ -371,6 +441,7 @@ and whose `newmota` has `add_fast_loop`.
 | `layout.be` | Sets up the lookup table for `remap` when an effect or its geometry changes; a matrix without transforms or 1D mapping does not load it |
 | `fx<ID>.be` | One effect each, compiled when selected. Rain and Ripple Rainbow load their shared implementations from Fireworks and Ripple |
 | `clock.be`, `noise.be`, `sound.be`, `wu.be`, `gamma.be` | Local time, the firmware's Perlin noise as an effect helper, audio input, subpixel drawing and WLED's gamma 2.2 table, loaded only by effects that use them |
+| `particles.be`, `audio_shift.be`, `audio_gravity.be` | Shared particle simulation and renderer, audio scrolling and gravity meter helpers, loaded on selection |
 | Other `.be` helpers | Shared implementations for effect families such as Blink, Chase, Candle, and Sinelon. Loaded on selection |
 | `effects.txt` | The ported effects, one `<ID> <name>` line each; read by `Fx` and `Wled effects`, not kept in RAM |
 | `palettes.bin` | WLED's palettes 6 to 72: ID, name length, entry count, name, then WLED's gradient entries (position, red, green, blue); written by `tools/wled_palettes.py` from a WLED checkout |
@@ -380,7 +451,11 @@ and whose `newmota` has `add_fast_loop`.
 From the repository root run `python3 tools/test.py <Newmota checkout>`. It builds a host Berry
 with Newmota's native `pixmat` and runs `tests/wled.be`. The test substitutes
 the strip and firmware services, checks layout, commands, brightness and resizing, compares the native matrix blit with the row order on RGB and RGBW
-strips, and exercises every effect. Additional cases check Perlin samples
+strips, and exercises every effect, asserting the selected ID remains active and each frame advances.
+The particle runs cover RGB and RGBW, pool reuse, resizing, collisions, gravity and wrap,
+including a full Hourglass cycle, drip impacts, Starburst fragment hues and Sonic Boom's
+selected bin and positions. The audio cases cover live spectrum, fallback and native scrolling
+on single-pixel, odd and even rows. Additional cases check Perlin samples
 against WLED, a Game Of Life oscillator, the clock and text, spectrum input, command
 pagination, mirrored RGBW panels and the recovery from effects that fail to load or run. It does not test device timing, physical audio input,
 firmware fonts or LED hardware.

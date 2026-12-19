@@ -68,6 +68,11 @@ def tick(e)
   Host.now += 40
   e.loop()
 end
+def checked_tick(e)
+  var selected = e.fx, calls = e.call
+  tick(e)
+  assert(e.fx == selected && e.call == calls+1, format("effect %i at frame %i", selected, calls))
+end
 def check(e, expected)
   var w = e.frame.width()
   for i: 0 .. e.len - 1 e.frame.set(i % w, i / w, i + 1) end
@@ -120,7 +125,11 @@ while Host.reply.contains("Next")
     catalog[id] = Host.reply["Effects"][id]
   end
 end
-assert(size(catalog) * 2 == size(EFFECTS))
+assert(size(catalog) == 217 && size(catalog) * 2 == size(EFFECTS))
+for id: 0 .. 221
+  var omitted = id == 53 || id == 77 || (id >= 169 && id <= 171)
+  assert(catalog.contains(str(id)) == !omitted)
+end
 assert(page > 2)
 for i: 0 .. size(catalog) - 1
   assert(catalog[str(EFFECTS[i * 2])] == EFFECTS[i * 2 + 1])
@@ -230,11 +239,11 @@ for shape: [[1,1], [2,1], [30,1], [4,2], [64,8], [256,8], [512,16], [512,513]]
   var test = engine({"pin": 5, "pixels": shape[0], "height": shape[1], "alternate": true})
   for i: 0 .. size(EFFECTS) / 2 - 1
     test.set_fx(EFFECTS[i * 2], true)
-    for k: 0 .. 9 tick(test) end
+    for k: 0 .. 9 checked_tick(test) end
     test.pal = 11
     test.load_pal()
     test.sx = 255 test.ix = 255 test.o1 = true test.o2 = true test.o3 = true
-    for k: 0 .. 9 tick(test) end
+    for k: 0 .. 9 checked_tick(test) end
   end
 end
 # Each physical LED must read a complete pixel, even on a partial final column.
@@ -339,8 +348,8 @@ for tp: [false, true]
     for k: [0,255]
       thin.sx = k thin.ix = k thin.cx1 = k thin.cx2 = k thin.cx3 = k
       thin.o1 = bool(k) thin.o2 = bool(k) thin.o3 = bool(k)
-      tick(thin)
-      tick(thin)
+      checked_tick(thin)
+      checked_tick(thin)
     end
   end
 end
@@ -349,7 +358,8 @@ end
 class Spectrum
   static var running = true
   static var db = [-80, -50, -20]
-  static def status() return {"running": Spectrum.running} end
+  static var frames = 0, hz = 1280
+  static def status() return {"running": Spectrum.running, "frames": Spectrum.frames, "peak_hz": Spectrum.hz} end
   static def bands() return {"db": Spectrum.db} end
 end
 class Audio
@@ -366,8 +376,211 @@ bands = panel.support(panel)
 assert(bands[0] == panel.beatsin8(120, 0, 255) && bands[16] == bands[8])
 Spectrum.running = true
 Spectrum.db = []
+Spectrum.frames += 1
 bands = panel.support(panel)
 assert(bands[0] == panel.beatsin8(120, 0, 255))
+
+# Sound state is local to an effect, with smoothed volume, frequency and a single onset
+# for each new spectrum frame. Switching effects or resetting geometry discards state.
+Spectrum.running = true
+Spectrum.db = [-80,-80,-80]
+Spectrum.frames += 1
+panel.set_fx(128,true)
+checked_tick(panel)
+assert(panel.support(panel)[16] == 0)
+Spectrum.db = [-20,-80,-80]
+Spectrum.frames += 1
+checked_tick(panel)
+bands = panel.support(panel)
+assert(bands[16] == 255 && bands[17] > 0 && bands.get(20,2) == 1280)
+# The consumed onset must not repeat even if the device supplies the same frame for seconds.
+for i: 0 .. 10
+  checked_tick(panel)
+  assert(panel.support(panel)[18] == 0)
+end
+panel.set_fx(148,true)
+checked_tick(panel)
+assert(panel.data != nil)
+panel.set_fx(0,true)
+assert(panel.data == nil && panel.support == nil)
+
+# Directly exercise the particle integrator: weak gravity accumulates despite drag,
+# signed velocities move both ways, collision separates particles and wrap stays visible.
+var pool_test = engine({"pin":5,"pixels":8})
+var Pool = compile("ext/wled/particles.be","file",true)()
+var pool = Pool(pool_test,4,false)
+var particle = pool.spawn(128,0,0,0,100,100,0)
+pool.advance(1,0,255,1,1,255)
+assert(pool.b.geti(particle+8,2) == 1)
+pool.advance(1,0,255,1,1,255)
+assert(pool.b.geti(particle+8,2) == 2)
+pool.advance(-3,0,255,1,1,255)
+assert(pool.b.geti(particle+8,2) == -1)
+var second = pool.spawn(pool.b.geti(particle,4),0,1,0,100,100,0)
+pool.collide(48,255)
+assert(pool.b.geti(second,4) != pool.b.geti(particle,4))
+pool.b.set(particle,pool.xmax,4)
+pool.b.set(particle+8,32,2)
+pool.advance(0,0,256,2,1,255)
+pool.render(pool_test,pool_test.frame,255,0,false,false)
+assert(pool_test.frame.get(0,0) != 0 && pool_test.frame.get(7,0) != 0)
+
+# Audio scrolling inserts before shifting (except Matripix), in both byte formats.
+Persistent.wled = nil
+for order: ["GRB","WGRB"]
+  for n: [1,5,6]
+    var shifted = engine({"pin":5,"pixels":n,"order":order})
+    for id: [129,131,137,138,140,159]
+      shifted.set_fx(id,true)
+      for i: 0 .. n-1 shifted.frame.set(i,0,i+1) end
+      var a = bytes()
+      a.resize(22)
+      a[4] = 255 a[15] = 255 a[16] = 255 a[17] = 255
+      a.set(20,440,2)
+      shifted.now = Host.now
+      shifted.support[1](shifted,shifted.frame,a)
+      var mid = n/2, c = shifted.frame.get(id == 138 ? 0 : (id == 131 || id == 140 ? n-1 : mid),0)
+      for i: 0 .. n-1
+        var expected
+        if id == 131 expected = i == n-1 ? c : i+2
+        elif id == 140 expected = i >= n-2 ? c : i+2
+        elif id == 138 expected = i <= 1 ? c : i
+        else expected = i >= mid-1 && i <= mid+1 ? c : (i < mid ? i+2 : i) end
+        assert(shifted.frame.get(i,0) == expected,format("audio shift %i width %i pixel %i",id,n,i))
+      end
+    end
+  end
+end
+
+var ps = engine({"pin":5,"pixels":32})
+
+# A full Hourglass cycle must progress without relying on pool exhaustion.
+ps.set_fx(207,true)
+var flips = 0, dir = ps.aux0, released = 0
+for k: 0 .. 799
+  checked_tick(ps)
+  if ps.aux0 != dir
+    assert(released == 1+ps.ix*ps.data.n/256)
+    flips += 1 dir = ps.aux0 released = 0
+    if flips == 2 break end
+  elif ps.aux1 != released
+    released = ps.aux1
+    assert(ps.step-ps.now == (dir ? 100 : 500))
+  end
+end
+assert(flips == 2 && ps.call > 120)
+ps.set_fx(207,true)
+ps.o2 = false
+for k: 0 .. 9 checked_tick(ps) end
+assert(ps.aux1 == 0)
+ps.o2 = true ps.ix = 1
+checked_tick(ps)
+assert(ps.aux1 == 1)
+ps.ix = 200
+# The engine resets its effect clock periodically. A deadline from the previous
+# clock epoch must not stall releases.
+ps.step = 0x3FFFFFFF
+checked_tick(ps)
+assert(ps.aux1 == 2)
+
+# Drips must produce fragments even when a frame crosses the bottom by more than
+# a pixel. With Splash zero, only the original drop survives to fade.
+for splash: [220,0]
+  ps.set_fx(202,true)
+  ps.cx1 = splash
+  var fragments = false
+  for k: 0 .. 39
+    checked_tick(ps)
+    var b = ps.data.b
+    for i: 0 .. ps.data.n-1
+      var at = i*16
+      if b[at+12] && b[at+13] != 200
+        if splash fragments = true
+        else assert(b[at+13] == 30) end
+      end
+    end
+  end
+  assert(fragments == bool(splash))
+end
+
+# Starburst's fragment hues survive rendering, including Colorful's random hues.
+ps.set_fx(211,true)
+ps.o2 = true
+checked_tick(ps)
+var reference = pixmat(ps.len,1,ps.bpp)
+ps.data.render(ps,reference,75,ps.cx2,false,false)
+for i: 0 .. ps.len-1 assert(ps.frame.get(i,0) == reference.get(i,0)) end
+
+# Sonic Boom uses its selected bin, even on a global onset. Position 63 is the
+# center; beat-stepped positions move only on a new rising threshold crossing.
+ps.set_fx(215,true)
+ps.data = ps.support(ps,48,false)
+var beat = bytes()
+beat.resize(22)
+ps.data.sound = def (e) return beat end
+beat[18] = 1 beat[15] = 255
+checked_tick(ps)
+assert(ps.aux1 == 0 && ps.data.cursor == 0)
+beat[0] = 255
+checked_tick(ps)
+assert(ps.aux1 == 1 && ps.aux0 == ps.data.xmax*63/127)
+ps.cx2 = 200
+beat[0] = 0
+checked_tick(ps)
+var position = ps.aux0
+beat[0] = 255
+checked_tick(ps)
+assert(ps.aux0 != position)
+position = ps.aux0
+checked_tick(ps)
+assert(ps.aux0 == position)
+beat[0] = 0
+checked_tick(ps)
+ps.cx2 = 255
+beat[0] = 255
+checked_tick(ps)
+assert(ps.aux0 >= 0 && ps.aux0 < ps.data.xmax)
+
+ps.set_fx(216,true)
+checked_tick(ps)
+assert(ps.data.sound == nil)
+ps.o3 = true
+checked_tick(ps)
+assert(ps.data.sound != nil)
+ps.o3 = false
+checked_tick(ps)
+
+# Long runs exercise repeated emissions, aging, collisions and wrapping. The 2D and 1D
+# effects release their pool on geometry changes and every switch. Verify that every pool
+# stays inside its byte budget and produces visible output over time.
+Spectrum.running = false
+for order: ["GRB","WGRB"]
+  var part = engine({"pin":5,"pixels":64,"height":8,"order":order})
+  for id: 187 .. 217
+    part.set_fx(id,true)
+    if id >= 202 && id != 217
+      part.apply({"m12":0})
+    end
+    var visible = false, first
+    for k: 0 .. 119
+      checked_tick(part)
+      if !k first = part.data end
+      assert(part.data == first && size(part.data.b) <= 48*16)
+      if !visible
+        for i: 0 .. part.len-1
+          if part.frame.get(i%part.frame.width(),i/part.frame.width()) visible = true break end
+        end
+      end
+    end
+    assert(visible,format("particle %i remained dark",id))
+    part.reset()
+    assert(part.data == nil)
+    checked_tick(part)
+    assert(part.data != first)
+    part.set_fx(0,true)
+    assert(part.data == nil && part.support == nil)
+  end
+end
 
 # A command chain may change Pixels and select an effect before the next frame: the effect
 # starts on the new geometry, which the strip buffer already follows.
