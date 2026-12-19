@@ -38,7 +38,7 @@ compiler and builds a host Berry with the checkout's native `pixmat`.
 
 ## Install
 
-Upload `<id>.next` to `/` with the file browser, then run `ExtStart <id>` or restart. The
+Upload `<id>.next` to `/` with the file browser, then run `Ext start <id>` or restart. The
 extension's README gives the command line for its settings, if it has any.
 
 ## Licence

@@ -210,8 +210,8 @@ rows, try the following commands in order.
 
 ```text
 Pixels 256,0,8,1
-ExtStop wled
-ExtStart wled
+Ext stop wled
+Ext start wled
 Wled info
 Fx Matrix
 Fx Fire 2012
@@ -228,7 +228,7 @@ its columns as rows, for example `Pixels 256,0,32,1` for 32 columns of 8 LEDs, a
 `Wled {"tp":true}` draws the effects 32 wide.
 The extension reads `Pixels` when it starts and again when the LED count changes; the effect
 then starts over on the new layout. After a change of height or alternate alone, run
-`ExtStop wled` and `ExtStart wled` or restart.
+`Ext stop wled` and `Ext start wled` or restart.
 
 The following [WLED segment options](https://kno.wled.ge/interfaces/json-api/) change how
 the effect draws without changing the wiring.
@@ -284,8 +284,8 @@ takes its default:
 
 ```text
 Br import persist persist.wled_settings={"pin":4,"pixels":60} persist.save()
-ExtStop wled
-ExtStart wled
+Ext stop wled
+Ext start wled
 ```
 
 `Br import persist persist.remove("wled_settings") persist.save()` removes them. The running state
@@ -308,7 +308,7 @@ Light's strip: the count, order, RGBW and reverse come from `Pixels` and `PixelT
 follows the Light: it runs while the Light is on, at the Light's brightness (`Dimmer`), and
 `Power`, `Dimmer` and the browser's Light controls work as usual. Selecting an effect (`Fx`, or
 `Wled` with `on`) sets `Scheme 14`, where the Light leaves the pixels to the script. Another
-`Scheme` makes the Light draw its own frames over the effect; `Wled {"on":false}` or `ExtStop wled`
+`Scheme` makes the Light draw its own frames over the effect; `Wled {"on":false}` or `Ext stop wled`
 leaves the strip to the Light.
 
 ## Differences from WLED

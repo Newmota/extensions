@@ -51,8 +51,8 @@ its default:
 
 ```text
 Br import persist persist.ulanzi_settings={"alert_topic":"ulanzi_alert"} persist.save()
-ExtStop ulanzi
-ExtStart ulanzi
+Ext stop ulanzi
+Ext start ulanzi
 ```
 
 | Key | Default | Meaning |
@@ -79,7 +79,7 @@ PYTHONPATH=tools python3 -m newmota.ext_pack ulanzi.next \
   ../newmota_extensions/ext/ulanzi/red_eye.bin ../newmota_extensions/ext/ulanzi/weather.bin
 ```
 
-Upload `ulanzi.next` to `/`, then `ExtStart ulanzi`.
+Upload `ulanzi.next` to `/`, then `Ext start ulanzi`.
 
 | Member | Content |
 | --- | --- |
