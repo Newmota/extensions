@@ -38,6 +38,13 @@ Template {"NAME":"Ulanzi TC001","GPIO":[0,0,0,0,0,0,0,0,0,0,34,480,0,0,0,0,0,640
 Pixels 256
 ```
 
+The template gives GPIO34 and GPIO35 to the `ANALOG` sensor driver, which would keep the ADC from the
+ULP. Turn the driver off once; the setting survives restarts:
+
+```text
+Backlog SensorDriver ANALOG 0; Restart 1
+```
+
 The matrix is drawn on the strip of the `WS2812` Light: `led_strip` borrows it with the Light's
 count, order and reverse (`Pixels`, `PixelType`, `PixelsReverse`). It needs `Pixels 256` and an
 RGB `PixelType`, else the start fails. The Light draws its own frames over the clock when it
@@ -65,7 +72,7 @@ Ext start ulanzi
 `USE_BERRY_EXTENSIONS`, `USE_BERRY_LED_STRIP`, `USE_BERRY_GPIO`, `USE_BERRY_PERSIST`,
 `USE_BERRY_ULP`, `USE_TIME`, `USE_TIMERS` (`Latitude`, `Longitude`) and `USE_BERRY_WEBCLIENT`;
 `USE_MQTT` for `alert_topic`.
-`USE_BERRY_ULP` is on in no profile, so the TC001 needs a personal build with it.
+`USE_BERRY_ULP` is on in the Standard and Extended profiles.
 
 ## Package
 
