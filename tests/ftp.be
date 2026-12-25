@@ -6,11 +6,12 @@ import string
 
 # File system: path -> bytes, or true for a folder
 class Disk
-  static var entries, full, opened
+  static var entries, full, opened, times
   static def reset()
     Disk.entries = {"/": true, "/.newmota": true, "/.newmota/settings": bytes("00")}
     Disk.full = false
     Disk.opened = 0
+    Disk.times = {}
   end
   static def parent(p)
     var parts = string.split(p, "/")
@@ -22,6 +23,7 @@ class Disk
     return e == nil ? nil : e == true
   end
   static def exists(p) return Disk.entries.contains(p) end
+  static def last_modified(p) return Disk.times.find(p) end
   static def listdir(p)
     var names = []
     for k : Disk.entries.keys()
@@ -134,6 +136,9 @@ class Host
   static def add_fast_loop(f) Host.loops.push(f) end
   static def remove_fast_loop(f) Host.loops.remove(Host.loops.find(f)) end
   static def gc() end
+  static var local = 1700000000
+  static def rtc(k) return k == "local" ? Host.local : 60 end
+  static def strftime(f, t) return string.replace(f, "%", "") + "@" + str(t) end
 end
 class Persistent
   static var settings
@@ -311,9 +316,20 @@ var names = string.split(download(c, "NLST"), "\r\n")
 assert(size(names) == 5 && names.find(".newmota") == nil && names.find("a b") != nil)
 assert(download(c, "NLST a b") == "a b/1.txt\r\n")
 assert(download(c, "NLST /a b/*.tx?") == "/a b/1.txt\r\n")
-assert(download(c, "LIST -la /a b") == "-rw-r--r-- 1 ftp ftp          6 Jan 01  1970 1.txt\r\n")
-assert(string.find(download(c, "LIST"), "drwxr-xr-x 1 ftp ftp          0 Jan 01  1970 a b\r\n") >= 0)
+assert(download(c, "LIST -la /a b") == "-rw-r--r-- 1 ftp ftp          6 b d  Y@0 1.txt\r\n")
+assert(string.find(download(c, "LIST"), "drwxr-xr-x 1 ftp ftp          0 b d  Y@0 a b\r\n") >= 0)
 assert(download(c, "MLSD a b") == "type=file;size=6; 1.txt\r\n")
+ask(c, "MDTM a b/1.txt", "550 ")
+Host.local = 5                                 # the device has no time yet
+assert(download(c, "LIST a b") == "-rw-r--r-- 1 ftp ftp          6 b d  Y@0 1.txt\r\n")
+Host.local = 1700000000
+Disk.times["/a b/1.txt"] = 1699990000          # local time; MDTM and MLSD send UTC
+assert(download(c, "LIST a b") == "-rw-r--r-- 1 ftp ftp          6 b d H:M@1699990000 1.txt\r\n")
+assert(download(c, "MLSD a b") == "type=file;size=6;modify=YmdHMS@1699986400; 1.txt\r\n")
+assert(ask(c, "MDTM a b/1.txt", "213 ") == "213 YmdHMS@1699986400\r\n")
+Disk.times["/a b/1.txt"] = 1600000000          # older than half a year
+assert(download(c, "LIST a b") == "-rw-r--r-- 1 ftp ftp          6 b d  Y@1600000000 1.txt\r\n")
+ask(c, "MDTM a b", "550 ")
 assert(ask(c, "MLST a b", "250-") == "250-Listing\r\n type=dir; /a b\r\n250 End\r\n")
 ask(c, "NLST nope", "550 ")
 ask(c, "MKD many", "257 ")

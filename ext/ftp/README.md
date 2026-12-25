@@ -44,7 +44,7 @@ run on a device yet.
 
 ## Commands
 
-`USER PASS QUIT NOOP SYST FEAT OPTS STAT`, `PWD CWD CDUP MKD RMD`, `LIST NLST MLSD MLST SIZE`,
+`USER PASS QUIT NOOP SYST FEAT OPTS STAT`, `PWD CWD CDUP MKD RMD`, `LIST NLST MLSD MLST SIZE MDTM`,
 `TYPE STRU MODE ALLO`, `PASV EPSV PORT EPRT`, `RETR STOR APPE REST ABOR`, `DELE RNFR RNTO`, and the
 old `X` names such as `XPWD`. Everything else gets a 5xx reply.
 
@@ -60,7 +60,10 @@ old `X` names such as `XPWD`. Everything else gets a 5xx reply.
 - One client at a time; another one gets `421`. No TLS.
 - A folder with more than 128 entries, or 8 KB of names, cannot be listed (`451`). Its files can
   still be used by name.
-- Berry has no file times: `LIST` shows 1 January 1970, and there is no `MDTM`.
+- A folder, and a file written while the device had no time, has no date: `LIST` shows 1 January 1970,
+  `MLSD` leaves the date out and `MDTM` answers `550`.
+- `MLSD` and `MDTM` send UTC, calculated with the present time zone offset. Files from the other half
+  of a year with daylight saving time are one hour off.
 - Paths up to 191 bytes, files below 2 GB.
 - Replacing a file needs room for the old and the new one.
 - Newmota's own folder `/.newmota` is hidden and refused, as in the web file browser.

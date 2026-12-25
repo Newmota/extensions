@@ -1,5 +1,5 @@
-#@ extension:{"id":"ftp","version":1,"api":1,"class":"Ftp"}
-#@ requires:USE_BERRY_TCP,USE_BERRY_PERSIST
+#@ extension:{"id":"ftp","version":2,"api":1,"class":"Ftp"}
+#@ requires:USE_BERRY_TCP,USE_BERRY_PERSIST,USE_TIME
 # FTP server for the device's file system, one client at a time.
 # After network/ftp.be by Christian Baars, https://github.com/Staars/berry-examples (see README.md).
 
@@ -198,7 +198,7 @@ class Ftp
     elif cmd == "SYST"
       self.reply("215 UNIX Type: L8")
     elif cmd == "FEAT"
-      self.reply("211-Features:\r\n EPSV\r\n MLST type*;size*;\r\n REST STREAM\r\n SIZE\r\n UTF8\r\n211 End")
+      self.reply("211-Features:\r\n EPSV\r\n MDTM\r\n MLST type*;size*;modify*;\r\n REST STREAM\r\n SIZE\r\n UTF8\r\n211 End")
     elif cmd == "AUTH"
       self.reply("502 No TLS")
     else
@@ -235,7 +235,7 @@ class Ftp
       if string.startswith(arg, "UTF8")
         self.reply("200 OK")
       elif string.startswith(arg, "MLST")
-        self.reply("200 MLST OPTS type;size;")
+        self.reply("200 MLST OPTS type;size;modify;")
       else
         self.reply("501 Unknown option")
       end
@@ -284,6 +284,9 @@ class Ftp
       end
     elif cmd == "SIZE"
       self.reply(isdir == false ? "213 " + str(self.size_of(p)) : "550 No such file")
+    elif cmd == "MDTM"
+      var t = self.modified(p)
+      self.reply(t ? "213 " + t : "550 No file with a date")
     elif cmd == "DELE"
       self.reply(isdir == false && path.remove(p) ? "250 Deleted" : "550 Not deleted")
     elif cmd == "RMD"
@@ -603,13 +606,27 @@ class Ftp
     import path
     var isdir = path.isdir(p)
     if cmd == "MLSD" return self.facts(p, isdir) end
-    # path has no file times; clients need a date to read the line.
-    return format("%s 1 ftp ftp %10d Jan 01  1970 ", isdir ? "drwxr-xr-x" : "-rw-r--r--",
-                  isdir ? 0 : self.size_of(p))
+    # As ls: the time for the last half year, else the year. Clients need a date to read the
+    # line, so a folder or a file without one gets 1970.
+    var t = path.last_modified(p)
+    if t == nil t = 0 end
+    var age = newmota.rtc("local") - t
+    return format("%s 1 ftp ftp %10d %s ", isdir ? "drwxr-xr-x" : "-rw-r--r--",
+                  isdir ? 0 : self.size_of(p),
+                  newmota.strftime(t && age >= 0 && age < 15552000 ? "%b %d %H:%M" : "%b %d  %Y", t))
   end
 
   def facts(p, isdir)
-    return isdir ? "type=dir; " : f"type=file;size={self.size_of(p)}; "
+    if isdir return "type=dir; " end
+    var t = self.modified(p)
+    return f"type=file;size={self.size_of(p)};" + (t ? f"modify={t};" : "") + " "
+  end
+
+  # The date in UTC, as MDTM and MLSD send it, with today's time zone offset; nil without one.
+  def modified(p)
+    import path
+    var t = path.last_modified(p)
+    return t == nil ? nil : newmota.strftime("%Y%m%d%H%M%S", t - newmota.rtc("timezone") * 60)
   end
 
   # Tests a name against a pattern with * and ?.
